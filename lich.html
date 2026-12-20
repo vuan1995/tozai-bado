@@ -24,6 +24,8 @@
   main{ max-width:560px; margin:0 auto; padding:16px 14px 0; }
   .hello{ background:#fff; border:1px solid var(--border); border-radius:var(--r); padding:12px 14px; font-size:14px; color:var(--soft); margin-bottom:14px; }
   .hello b{ color:var(--pink-deep); }
+  .rules{ background:#FFF3D6; border:1px solid #f6dc9c; color:#6a4a00; border-radius:var(--r); padding:12px 14px; font-size:14px; margin-bottom:14px; }
+  .rules ol{ margin:6px 0 0; padding-left:20px; } .rules li{ margin:3px 0; }
   .card{ background:#fff; border:1px solid var(--border); border-radius:var(--r); box-shadow:0 6px 18px rgba(224,64,127,.08); margin-bottom:16px; overflow:hidden; animation:cardIn .35s ease both; }
   .noanim .card{ animation:none; }
   @keyframes cardIn{ from{ opacity:0; transform:translateY(8px) } to{ opacity:1; transform:none } }
@@ -85,7 +87,15 @@
   <div class="slogan">✨ Đam Mê Tiến Bộ</div>
 </header>
 <main>
-  <div class="hello">👋 Chọn buổi chơi, <b>nhập tên rồi bấm Đăng ký</b>. Đăng ký nhầm? Bấm <b>Huỷ</b> cạnh tên của bạn (dùng đúng điện thoại đã đăng ký).</div>
+  <div class="hello">👋 Chọn buổi chơi, <b>nhập tên rồi bấm Đăng ký</b>. Đăng ký nhầm hoặc không đi được? Bấm <b>Huỷ</b> cạnh tên của bạn (dùng đúng điện thoại đã đăng ký) để nhường chỗ cho người khác.</div>
+  <div class="rules">
+    <b>📌 Quy định</b>
+    <ol>
+      <li>Link này dành riêng cho thành viên nhóm — <b>không chia sẻ link ra ngoài nhóm</b>.</li>
+      <li><b>Không đăng ký giúp người ngoài nhóm.</b> Muốn dẫn người quen, hãy hỏi Admin trước và chờ Admin đồng ý.</li>
+      <li>Nhớ <b>mang giày cầu lông</b> vào sân.</li>
+    </ol>
+  </div>
   <div id="list"><div class="state"><div class="em">🏸</div>Đang tải lịch…</div></div>
   <footer>Tự cập nhật mỗi ít giây · Tozai Bado · <a href="/?admin" style="color:inherit;">🔐 Admin</a></footer>
 </main>

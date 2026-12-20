@@ -3814,7 +3814,8 @@
           '<button type="button" class="primary" data-act="today" data-ev="' + evEsc(e.id) + '"' + (regs.length ? "" : " disabled") + '>📋 Đưa vào "Hôm nay"</button>' +
           '<button type="button" class="ghost" data-act="edit" data-ev="' + evEsc(e.id) + '">Sửa</button>' +
           '<button type="button" class="ghost" data-act="toggle" data-ev="' + evEsc(e.id) + '">' + (e.closed ? "✅ Mở đăng ký" : "Đóng đăng ký") + '</button>' +
-          '<button type="button" class="ghost" data-act="link" data-ev="' + evEsc(e.id) + '">🔗 Link đăng ký</button>' +
+          '<button type="button" class="ghost" data-act="link" data-ev="' + evEsc(e.id) + '">📣 Tin nhắn + link</button>' +
+          '<button type="button" class="ghost" data-act="linkonly" data-ev="' + evEsc(e.id) + '">🔗 Chỉ link</button>' +
           '<button type="button" class="ghost" data-act="hide" data-ev="' + evEsc(e.id) + '">' + (e.hidden ? "Hiện lại" : "Ẩn") + '</button>' +
           '<button type="button" class="ghost danger" data-act="del" data-ev="' + evEsc(e.id) + '">Xoá</button>' +
         '</div></div>';
@@ -3959,12 +3960,30 @@
       document.getElementById("evFormTitle").scrollIntoView({behavior: "smooth", block: "center"});
       return;
     }
-    if(act === "link"){
+    if(act === "link" || act === "linkonly"){
       var url = location.origin + "/lich?buoi=" + encodeURIComponent(id);
-      var when = evFmtDate(item.date) + (item.start ? " · " + item.start + (item.end ? "–" + item.end : "") : "");
-      var msg = "🏸 Tozai Bado — " + when + (item.place ? "\n📍 " + item.place : "") + (item.max > 0 ? "\n👥 Tối đa " + item.max + " người" : "") + (item.closed ? "" : "\nĐăng ký tại: ") + (item.closed ? "\nXem lịch: " : "") + url;
-      var done = function(){ toast("Đã sao chép tin nhắn kèm link riêng của buổi này"); };
-      if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(msg).then(done, function(){ window.prompt && 0; toast(url); });
+      var msg = url, doneMsg = "Đã sao chép link riêng của buổi này";
+      if(act === "link"){
+        var when = evFmtDate(item.date) + (item.start ? " · " + item.start + (item.end ? "–" + item.end : "") : "");
+        var open = !item.closed && !item.past;
+        msg = "🏸 TOZAI BADO — " + (open ? "MỞ ĐĂNG KÝ" : "LỊCH CHƠI") + " 🏸\n\n" +
+          "🗓 Buổi: " + when + "\n" +
+          (item.place ? "📍 Sân: " + item.place + "\n" : "") +
+          (item.courts ? "🏸 Số sân: " + item.courts + "\n" : "") +
+          (item.fee != null ? "💴 Phí: " + (item.fee ? "¥" + item.fee.toLocaleString("ja-JP") + "/người" : "miễn phí") + "\n" : "") +
+          (item.max > 0 ? "👥 Tối đa: " + item.max + " người (đủ là hệ thống tự khoá)\n" : "") +
+          (item.shoes ? "👟 Nhớ mang giày cầu lông vào sân\n" : "") +
+          (item.sheetNote || item.note ? "📝 " + [item.sheetNote, item.note].filter(Boolean).join(" · ") + "\n" : "") +
+          "\n" + (open ? "👉 Đăng ký tại đây (nhập tên rồi bấm Đăng ký):\n" : "👉 Xem lịch tại đây (buổi này chưa mở đăng ký):\n") + url + "\n\n" +
+          "⚠️ Lưu ý:\n" +
+          "1️⃣ Link dành riêng cho thành viên nhóm, vui lòng KHÔNG chia sẻ link ra ngoài nhóm.\n" +
+          "2️⃣ KHÔNG đăng ký giúp người ngoài nhóm. Muốn dẫn bạn bè/người quen, hãy nhắn hỏi Admin trước và chờ Admin đồng ý nhé.\n" +
+          "3️⃣ Đăng ký nhầm hoặc không đi được thì bấm \"Huỷ\" cạnh tên mình (dùng đúng điện thoại đã đăng ký) để nhường chỗ.\n\n" +
+          "Cảm ơn cả nhà đã hợp tác! ✨ Đam Mê Tiến Bộ ✨";
+        doneMsg = "Đã sao chép tin nhắn thông báo kèm link — dán vào nhóm";
+      }
+      var done = function(){ toast(doneMsg); };
+      if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(msg).then(done, function(){ toast(url); });
       else { var tmp = document.createElement("textarea"); tmp.value = msg; document.body.appendChild(tmp); tmp.select(); try{ document.execCommand("copy"); done(); }catch(e){ toast(url); } tmp.remove(); }
       return;
     }
