@@ -1140,7 +1140,19 @@
   // cặp cũ. Giờ chọn cách ghép ít lặp cặp cũ nhất, chỉ chấp nhận lệch sức một chút khi cần.
   var partnerHistory = {};
   var pairAvoidSnapshot = null; // dùng riêng cho "Chia lại": chụp lại đội hình đang có để tránh lặp đúng cặp đó
-  var PAIR_REPEAT_WEIGHT = 4;   // 1 lần lặp cặp "đáng giá" bằng chừng này điểm lệch sức giữa 2 bên
+  // opponentHistory: "idA|idB" -> số trận đã đánh xong mà 2 người này đứng 2 bên đối đầu nhau.
+  var opponentHistory = {};
+  // Trọng số chấm điểm 1 trận (càng thấp càng tốt). Ưu tiên: (1) cân kèo — lệch tới 1 điểm vẫn
+  // coi là cân; vượt 1 điểm bị phạt rất nặng, (2) không lặp đồng đội, (3) không lặp đối thủ,
+  // (4) 4 người trong sân không chênh trình quá xa, (5) ai chờ lâu hơn thì được vào sân trước.
+  var BAL_OK = 1;
+  var PAIR_REPEAT_WEIGHT = 3;   // phạt mỗi lần lặp 1 cặp đồng đội
+  var OPP_REPEAT_WEIGHT = 1;    // phạt mỗi lần lặp 1 cặp đối thủ
+  var DIFF_WEIGHT = 1;          // phạt mỗi điểm lệch sức giữa 2 bên
+  var OVER_WEIGHT = 6;          // phạt THÊM mỗi điểm lệch vượt quá BAL_OK
+  var SPREAD_WEIGHT = 0.2;      // phạt chênh trình giữa người mạnh nhất và yếu nhất trên sân
+  var WAIT_WEIGHT = 0.25;       // phạt mỗi bậc "nhảy cóc" hàng chờ
+  var SMART_WINDOW = 8;         // chỉ xét 8 người đầu hàng chờ; người đứng đầu luôn được vào sân
 
   function pairKey(idA, idB){ return idA < idB ? idA + "|" + idB : idB + "|" + idA; }
 
@@ -1168,6 +1180,18 @@
   // Chọn cách chia 4 người thành 2 cặp. `mixed` = mỗi bên phải đúng 1 Nam + 1 Nữ.
   // Kết quả có tính quyết định (không random) để phần xem trước "Trận tiếp theo" luôn khớp
   // với lúc bấm đổi lượt thật.
+  function opponentRepeatCount(a, b){ return opponentHistory[pairKey(a.id, b.id)] || 0; }
+
+  function sidesCost(A, B, avoid){
+    var rep = pairRepeatCount(A[0], A[1], avoid) + pairRepeatCount(B[0], B[1], avoid);
+    var opp = 0;
+    for(var i = 0; i < A.length; i++) for(var j = 0; j < B.length; j++) opp += opponentRepeatCount(A[i], B[j]);
+    var sumA = A[0].score + A[1].score, sumB = B[0].score + B[1].score;
+    var diff = Math.abs(sumA - sumB);
+    return rep * PAIR_REPEAT_WEIGHT + opp * OPP_REPEAT_WEIGHT + diff * DIFF_WEIGHT + Math.max(0, diff - BAL_OK) * OVER_WEIGHT;
+  }
+
+  // Trả về cách chia tốt nhất {A, B, cost}. `cost` dùng để so sánh các nhóm 4 người với nhau.
   function pickBestSides(four, mixed, avoid){
     var sorted = four.slice().sort(function(a, b){ return a.score - b.score; });
     var splits = [[[0,3],[1,2]], [[0,2],[1,3]], [[0,1],[2,3]]]; // ưu tiên cách cân sức nhất trước
@@ -1182,12 +1206,71 @@
     }
     var best = null, bestCost = Infinity;
     cands.forEach(function(c){
-      var rep = pairRepeatCount(c.A[0], c.A[1], avoid) + pairRepeatCount(c.B[0], c.B[1], avoid);
-      var sumA = c.A[0].score + c.A[1].score, sumB = c.B[0].score + c.B[1].score;
-      var cost = rep * PAIR_REPEAT_WEIGHT + Math.abs(sumA - sumB);
+      var cost = sidesCost(c.A, c.B, avoid);
       if(cost < bestCost - 1e-9){ best = c; bestCost = cost; }
     });
+    if(best) best.cost = bestCost;
     return best;
+  }
+
+  // ---------- CHỌN NGƯỜI VÀO SÂN THÔNG MINH ----------
+  // Thay vì lấy máy móc 4 người đầu hàng chờ (có thể chênh trình rất xa → kèo lệch), xét 8 người
+  // đầu hàng chờ: người đứng đầu LUÔN được vào (đảm bảo ai chờ lâu nhất được đánh trước, không ai
+  // bị bỏ rơi), 3 người còn lại chọn trong 7 người kế tiếp sao cho trận cân kèo nhất, ít lặp
+  // đồng đội/đối thủ nhất. Kết quả có tính quyết định (không random) nên xem trước = lúc đổi thật.
+  function combosOf(arr, k){
+    var out = [];
+    (function rec(start, cur){
+      if(cur.length === k){ out.push(cur.slice()); return; }
+      for(var i = start; i < arr.length; i++){ cur.push(arr[i]); rec(i + 1, cur); cur.pop(); }
+    })(0, []);
+    return out;
+  }
+
+  function groupCost(grp, size, mixed, avoid, waitPenalty){
+    var scores = grp.map(function(p){ return p.score; });
+    var spread = Math.max.apply(null, scores) - Math.min.apply(null, scores);
+    var base;
+    if(size === 2){
+      var diff = Math.abs(grp[0].score - grp[1].score);
+      base = diff * DIFF_WEIGHT + Math.max(0, diff - BAL_OK) * OVER_WEIGHT + opponentRepeatCount(grp[0], grp[1]) * OPP_REPEAT_WEIGHT;
+    } else {
+      var best = pickBestSides(grp, mixed, avoid);
+      base = best ? best.cost : Infinity;
+    }
+    return base + spread * SPREAD_WEIGHT + waitPenalty * WAIT_WEIGHT;
+  }
+
+  function smartPickGroup(queueArr, size, mixed, avoid){
+    if(queueArr.length <= size) return queueArr.slice(0, size);
+    var win = queueArr.slice(0, SMART_WINDOW);
+    var head = win[0];
+    var rest = win.slice(1);
+    var best = null, bestCost = Infinity;
+    combosOf(rest, size - 1).forEach(function(c){
+      var grp = [head].concat(c);
+      var wait = c.reduce(function(sum, p){ return sum + win.indexOf(p); }, 0);
+      var cost = groupCost(grp, size, mixed, avoid, wait);
+      if(cost < bestCost - 1e-9){ best = grp; bestCost = cost; }
+    });
+    return best || queueArr.slice(0, size);
+  }
+
+  // Sân hỗn hợp: mỗi giới cần `half` người. Người đầu hàng chờ của từng giới luôn vào.
+  function smartPickMixed(namQ, nuQ, half, avoid){
+    if(half !== 2 || namQ.length <= 2 || nuQ.length <= 2){
+      return {nam: namQ.slice(0, half), nu: nuQ.slice(0, half)};
+    }
+    var namWin = namQ.slice(0, 4), nuWin = nuQ.slice(0, 4);
+    var best = null, bestCost = Infinity;
+    namWin.slice(1).forEach(function(n2, ni){
+      nuWin.slice(1).forEach(function(u2, ui){
+        var grp = [namWin[0], n2, nuWin[0], u2];
+        var cost = groupCost(grp, 4, true, avoid, (ni + 1) + (ui + 1));
+        if(cost < bestCost - 1e-9){ best = {nam: [namWin[0], n2], nu: [nuWin[0], u2]}; bestCost = cost; }
+      });
+    });
+    return best || {nam: namQ.slice(0, half), nu: nuQ.slice(0, half)};
   }
 
   function optimizeCourtSides(ct, avoid){
@@ -1201,6 +1284,11 @@
 
   // Ghi nhận 1 trận vừa đánh xong: các cặp đồng đội trong trận đó coi như đã đánh chung 1 lần.
   function recordMatchPairs(ct){
+    (ct.sideA || []).forEach(function(a){
+      (ct.sideB || []).forEach(function(b){
+        if(a && b){ var ok = pairKey(a.id, b.id); opponentHistory[ok] = (opponentHistory[ok] || 0) + 1; }
+      });
+    });
     [ct.sideA, ct.sideB].forEach(function(side){
       if(side && side.length === 2 && side[0] && side[1]){
         var k = pairKey(side[0].id, side[1].id);
@@ -1410,7 +1498,7 @@
       var genderQueue = queue.filter(function(p){ return p.genderLabel === g; });
       var genderOutgoing = outgoingPlayable.filter(function(p){ return p.genderLabel === g; });
       if(genderQueue.length >= size){
-        incoming = genderQueue.slice(0, size);
+        incoming = smartPickGroup(genderQueue, size, false, buildPairAvoid());
         recycled = [];
       } else {
         var neededG = size - genderQueue.length;
@@ -1435,9 +1523,10 @@
       var outgoingNam = outgoingPlayable.filter(function(p){ return p.genderLabel === "Nam"; });
       var outgoingNu = outgoingPlayable.filter(function(p){ return p.genderLabel === "Nữ"; });
 
+      var smartMixed = (namQueue.length >= 2 && nuQueue.length >= 2) ? smartPickMixed(namQueue, nuQueue, 2, buildPairAvoid()) : null;
       var incomingNam, recycledNam;
       if(namQueue.length >= 2){
-        incomingNam = namQueue.slice(0, 2); recycledNam = [];
+        incomingNam = smartMixed ? smartMixed.nam : namQueue.slice(0, 2); recycledNam = [];
       } else {
         var needNam = 2 - namQueue.length;
         var sortedOutNam = outgoingNam.slice().sort(function(a, b){ return getCoef(a.id) - getCoef(b.id); });
@@ -1446,7 +1535,7 @@
       }
       var incomingNu, recycledNu;
       if(nuQueue.length >= 2){
-        incomingNu = nuQueue.slice(0, 2); recycledNu = [];
+        incomingNu = smartMixed ? smartMixed.nu : nuQueue.slice(0, 2); recycledNu = [];
       } else {
         var needNu = 2 - nuQueue.length;
         var sortedOutNu = outgoingNu.slice().sort(function(a, b){ return getCoef(a.id) - getCoef(b.id); });
@@ -1477,7 +1566,7 @@
         var rangeOutgoingG = outgoingPlayable.filter(inRangeGender);
         var incomingG, recycledG;
         if(rangeQueueG.length >= size){
-          incomingG = rangeQueueG.slice(0, size); recycledG = [];
+          incomingG = smartPickGroup(rangeQueueG, size, false, buildPairAvoid()); recycledG = [];
         } else {
           var neededG = size - rangeQueueG.length;
           var sortedOutG = rangeOutgoingG.slice().sort(function(a, b){ return getCoef(a.id) - getCoef(b.id); });
@@ -1500,9 +1589,10 @@
         var outgoingNamR = outgoingPlayable.filter(inRangeNam);
         var outgoingNuR = outgoingPlayable.filter(inRangeNu);
 
+        var smartMixedR = (halfNeedP === 2 && namQueueR.length >= 2 && nuQueueR.length >= 2) ? smartPickMixed(namQueueR, nuQueueR, 2, buildPairAvoid()) : null;
         var incomingNamR, recycledNamR;
         if(namQueueR.length >= halfNeedP){
-          incomingNamR = namQueueR.slice(0, halfNeedP); recycledNamR = [];
+          incomingNamR = smartMixedR ? smartMixedR.nam : namQueueR.slice(0, halfNeedP); recycledNamR = [];
         } else {
           var needNamR = halfNeedP - namQueueR.length;
           var sortedOutNamR = outgoingNamR.slice().sort(function(a, b){ return getCoef(a.id) - getCoef(b.id); });
@@ -1511,7 +1601,7 @@
         }
         var incomingNuR, recycledNuR;
         if(nuQueueR.length >= halfNeedP){
-          incomingNuR = nuQueueR.slice(0, halfNeedP); recycledNuR = [];
+          incomingNuR = smartMixedR ? smartMixedR.nu : nuQueueR.slice(0, halfNeedP); recycledNuR = [];
         } else {
           var needNuR = halfNeedP - nuQueueR.length;
           var sortedOutNuR = outgoingNuR.slice().sort(function(a, b){ return getCoef(a.id) - getCoef(b.id); });
@@ -1533,7 +1623,7 @@
       var rangeOutgoing = outgoingPlayable.filter(inRange);
       var incomingR, recycledR;
       if(rangeQueue.length >= size){
-        incomingR = rangeQueue.slice(0, size);
+        incomingR = smartPickGroup(rangeQueue, size, false, buildPairAvoid());
         recycledR = [];
       } else {
         var neededR = size - rangeQueue.length;
@@ -1553,7 +1643,7 @@
     }
 
     if(queue.length >= size){
-      incoming = queue.slice(0, size);
+      incoming = smartPickGroup(queue, size, false, buildPairAvoid());
       recycled = [];
     } else {
       var needed = size - queue.length;
@@ -2990,6 +3080,7 @@
       currentCourts = null;
       sitOutHistory = {};
       partnerHistory = {};
+      opponentHistory = {};
       var box = document.getElementById("courtsResult");
       if(box) box.innerHTML = "";
       var rBtn = document.getElementById("reshuffleBtn");
@@ -3834,7 +3925,7 @@
     if(name === "qr"){ try{ return localStorage.getItem(STORE_QR) || null; }catch(e){ return null; } }
     if(name === "settings") return {courtFee: courtFee.value, shuttlePrice: shuttlePrice.value, shuttleCount: shuttleCount.value};
     if(name === "live") return {attendance: attendance, currentCourts: currentCourts, sitOutHistory: sitOutHistory,
-      partnerHistory: partnerHistory, currentCourtSize: currentCourtSize};
+      partnerHistory: partnerHistory, opponentHistory: opponentHistory, currentCourtSize: currentCourtSize};
     return null;
   }
   function cloudLocalJson(name){ return JSON.stringify(cloudLocalValue(name)); }
@@ -3856,6 +3947,7 @@
       currentCourts = value.currentCourts || null;
       sitOutHistory = value.sitOutHistory || {};
       partnerHistory = value.partnerHistory || {};
+      opponentHistory = value.opponentHistory || {};
       currentCourtSize = value.currentCourtSize || 4;
     }
   }
