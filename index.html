@@ -3814,6 +3814,7 @@
           '<button type="button" class="primary" data-act="today" data-ev="' + evEsc(e.id) + '"' + (regs.length ? "" : " disabled") + '>📋 Đưa vào "Hôm nay"</button>' +
           '<button type="button" class="ghost" data-act="edit" data-ev="' + evEsc(e.id) + '">Sửa</button>' +
           '<button type="button" class="ghost" data-act="toggle" data-ev="' + evEsc(e.id) + '">' + (e.closed ? "✅ Mở đăng ký" : "Đóng đăng ký") + '</button>' +
+          '<button type="button" class="ghost" data-act="link" data-ev="' + evEsc(e.id) + '">🔗 Link đăng ký</button>' +
           '<button type="button" class="ghost" data-act="hide" data-ev="' + evEsc(e.id) + '">' + (e.hidden ? "Hiện lại" : "Ẩn") + '</button>' +
           '<button type="button" class="ghost danger" data-act="del" data-ev="' + evEsc(e.id) + '">Xoá</button>' +
         '</div></div>';
@@ -3956,6 +3957,15 @@
       evLockSheetFields(item.src === "sheet");
       if(item.src === "sheet") toast("Ngày/giờ/địa điểm lấy từ Google Sheet — sửa trong Sheet");
       document.getElementById("evFormTitle").scrollIntoView({behavior: "smooth", block: "center"});
+      return;
+    }
+    if(act === "link"){
+      var url = location.origin + "/lich?buoi=" + encodeURIComponent(id);
+      var when = evFmtDate(item.date) + (item.start ? " · " + item.start + (item.end ? "–" + item.end : "") : "");
+      var msg = "🏸 Tozai Bado — " + when + (item.place ? "\n📍 " + item.place : "") + (item.max > 0 ? "\n👥 Tối đa " + item.max + " người" : "") + (item.closed ? "" : "\nĐăng ký tại: ") + (item.closed ? "\nXem lịch: " : "") + url;
+      var done = function(){ toast("Đã sao chép tin nhắn kèm link riêng của buổi này"); };
+      if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(msg).then(done, function(){ window.prompt && 0; toast(url); });
+      else { var tmp = document.createElement("textarea"); tmp.value = msg; document.body.appendChild(tmp); tmp.select(); try{ document.execCommand("copy"); done(); }catch(e){ toast(url); } tmp.remove(); }
       return;
     }
     if(act === "hide"){

@@ -94,6 +94,7 @@
 (function(){
   var DOW = ["Chủ nhật","Thứ 2","Thứ 3","Thứ 4","Thứ 5","Thứ 6","Thứ 7"];
   var listEl = document.getElementById("list");
+  var ONLY = (location.search.match(/[?&]buoi=([a-z0-9]+)/) || [])[1] || ""; // link riêng của 1 buổi: /lich?buoi=<id>
   var state = { events: null, today: "", err: false };
   var busy = {};            // eventId -> true khi đang gửi
   var pendingCancel = null; // "eventId|name"
@@ -114,8 +115,10 @@
     var ae = document.activeElement; if(ae && ae.name === "name" && listEl.contains(ae)) return; // đang gõ tên thì không vẽ lại
     if(state.err && !state.events){ listEl.innerHTML = '<div class="state"><div class="em">📡</div>Không tải được lịch.<br>Kiểm tra mạng rồi thử lại nhé.</div>'; return; }
     if(!state.events){ return; }
+    var evs = ONLY ? state.events.filter(function(e){ return e.id === ONLY; }) : state.events;
+    if(ONLY && !evs.length){ listEl.innerHTML = '<div class="state"><div class="em">🤔</div>Không tìm thấy buổi này (có thể đã qua hoặc bị xoá).<br><a href="/lich" style="color:var(--pink-deep); font-weight:800;">📅 Xem tất cả lịch</a></div>'; return; }
     if(!state.events.length){ listEl.innerHTML = '<div class="state"><div class="em">🗓️</div>Chưa có buổi chơi sắp tới.<br>Quay lại sau nhé!</div>'; return; }
-    listEl.innerHTML = state.events.map(card).join("");
+    listEl.innerHTML = evs.map(card).join("") + (ONLY ? '<p style="text-align:center;"><a href="/lich" style="color:var(--pink-deep); font-weight:800; text-decoration:none;">📅 Xem tất cả lịch chơi →</a></p>' : "");
     listEl.className = "noanim"; // chỉ hiệu ứng xuất hiện ở lần vẽ đầu, các lần cập nhật sau không nháy
   }
 
