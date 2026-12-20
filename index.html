@@ -410,6 +410,15 @@
   .qa-note{font-size:13px; line-height:1.6; color:var(--ink-soft); margin:0 0 10px;}
   .qa-btns{display:flex; gap:8px; margin-top:12px;}
 
+  /* ===== Thêm nhanh người đến thêm (tab Hôm nay) ===== */
+  .walkin{background:#fff; border:1.5px solid var(--pink-200); border-radius:18px; padding:12px 12px 10px; margin:0 0 14px; box-shadow:0 4px 14px rgba(224,64,127,.08);}
+  .walkin-title{font-size:14px; font-weight:800; color:var(--court-deep); margin-bottom:10px;}
+  .walkin-row{display:flex; gap:8px; flex-wrap:wrap;}
+  .walkin-row input{flex:1 1 100%; min-width:0;}
+  .walkin-row select{flex:1 1 0; width:auto; min-width:92px; padding-right:38px;}
+  .walkin-row button.primary{flex:1.3 1 0; width:auto; min-width:96px; padding:0 16px;}
+  .walkin-note{font-size:12.5px; line-height:1.5; color:var(--ink-soft); margin:8px 0 0;}
+
   @keyframes bob{0%,100%{transform:translateY(0)} 50%{transform:translateY(-3px)}}
   @keyframes floaty{0%,100%{transform:translateY(0) rotate(0)} 50%{transform:translateY(-6px) rotate(10deg)}}
   @keyframes cardIn{from{opacity:0; transform:translateY(14px)}}
@@ -493,7 +502,7 @@
           <h2 style="margin:0;">Ai ra sân hôm nay?</h2>
           <button type="button" class="link" id="uncheckAllBtn" style="font-weight:700;">Bỏ tick tất cả</button>
         </div>
-        <details class="quickadd" id="todayQuickAdd" open>
+        <details class="quickadd" id="todayQuickAdd">
           <summary>📋 Nhập nhanh người tham gia (dán tin nhắn đăng ký)</summary>
           <div class="quickadd-body">
             <p class="qa-note">Dán nguyên tin nhắn đăng ký (dạng "1.An", "2.Vy"...), app tự lọc ra tên. Ai có tên trong danh sách sẽ được <b>đăng ký có mặt hôm nay</b>, ai không có tên sẽ bị bỏ tick. Nếu có 2 tên giống nhau (VD "Dũng" và "Dũng edo"), app sẽ <b>hỏi bạn có gộp không</b> (chọn gộp thì lần dán sau app nhớ, không hỏi lại).</p>
@@ -508,6 +517,16 @@
             </div>
           </div>
         </details>
+        <div class="walkin" id="walkInBox">
+          <div class="walkin-title">➕ Có người đến thêm (không có trong đăng ký)</div>
+          <div class="walkin-row">
+            <input type="text" id="walkInName" placeholder="Gõ tên người đến thêm" autocomplete="off">
+            <select id="walkInGender" aria-label="Giới tính"></select>
+            <select id="walkInLevel" aria-label="Trình độ"></select>
+            <button class="primary" id="walkInBtn" type="button">+ Thêm</button>
+          </div>
+          <p class="walkin-note">Người này được tính <b>có mặt và check-in ngay</b> (nếu đang chia sân thì vào hàng chờ luôn).</p>
+        </div>
         <div id="leaveSettleBanner" style="display:none; margin-bottom:12px;">
           <button class="primary" id="leaveSettleBtn" style="width:100%;">💰 Tính tiền cho người vừa về (<span id="leaveSettleCount">0</span>)</button>
         </div>
@@ -3009,6 +3028,26 @@
     return '<option value="' + g + '"' + (g === DEFAULT_GENDER ? " selected" : "") + '>' + g + '</option>';
   }).join("");
   document.getElementById("addPlayerBtn").addEventListener("click", addPlayer);
+  // Thêm nhanh người đến thêm ngay tại tab Hôm nay (người không có trong danh sách đăng ký)
+  var walkInName = document.getElementById("walkInName");
+  var walkInGender = document.getElementById("walkInGender");
+  var walkInLevel = document.getElementById("walkInLevel");
+  walkInLevel.innerHTML = newPlayerLevel.innerHTML;
+  walkInGender.innerHTML = newPlayerGender.innerHTML;
+  function addWalkIn(){
+    var name = walkInName.value.trim();
+    if(!name){ toast("Gõ tên người đến thêm trước đã"); walkInName.focus(); return; }
+    var level = LEVELS.indexOf(walkInLevel.value) !== -1 ? walkInLevel.value : DEFAULT_LEVEL;
+    var gender = GENDERS.indexOf(walkInGender.value) !== -1 ? walkInGender.value : DEFAULT_GENDER;
+    resolveBulkNames([name], function(res){
+      finishAddPlayer(name, level, gender, res.entries[0] ? res.entries[0].player : null);
+      walkInName.value = "";
+      walkInLevel.value = DEFAULT_LEVEL;
+      walkInGender.value = DEFAULT_GENDER;
+    }, true);
+  }
+  document.getElementById("walkInBtn").addEventListener("click", addWalkIn);
+  walkInName.addEventListener("keydown", function(e){ if(e.key === "Enter") addWalkIn(); });
   newPlayerName.addEventListener("keydown", function(e){ if(e.key === "Enter") addPlayer(); });
 
   // Dùng cho đúng 1 người đến chơi ngoài danh sách đăng ký (khác với ô "Nhập nhanh từ tin nhắn
