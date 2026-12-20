@@ -11,6 +11,12 @@
 //                    {action:"adminAdd", eventId, name} | {action:"adminRemove", eventId, name}
 import { getStore } from "@netlify/blobs";
 import { timingSafeEqual, randomUUID } from "node:crypto";
+import * as XLSX from "xlsx";
+
+// Link file Google Sheet "Lịch sân TozaiBado" (admin đổi được ở tab Lịch). Sheet là nơi quản lý lịch sân chính.
+const DEFAULT_SHEET_URL = "https://docs.google.com/spreadsheets/d/1vRHScJqwuAJnx0-fxQwsXRXTXa8g2gcY/edit";
+const SYNC_EVERY_MS = 15 * 60 * 1000; // tự cập nhật từ Sheet nếu bản cũ hơn 15 phút (khi có người mở trang /lich)
+const SKIP_NOTE = /^s[aâ]n\s*t[aậ]p$/i; // dòng có Chú Thích = "Sân Tập" thì bỏ qua
 
 const MAX_BODY = 64 * 1024;
 const MAX_NAME = 40;
@@ -42,26 +48,30 @@ const cleanText = (s, max) => String(s == null ? "" : s).replace(/[\u0000-\u001f
 
 function sanitizeEvent(raw, existing) {
   const e = raw || {};
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(e.date || "") ? e.date : null;
+  const fromSheet = !!(existing && existing.src === "sheet");
+  const date = fromSheet ? existing.date : (/^\d{4}-\d{2}-\d{2}$/.test(e.date || "") ? e.date : null);
   if (!date) return { error: "Ngày không hợp lệ" };
   const time = (t) => (/^\d{2}:\d{2}$/.test(t || "") ? t : "");
   const num = (v, lo, hi, d) => {
+    if (v === "" || v == null) return d;
     const n = parseInt(v, 10);
     return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d;
   };
   return {
     event: {
+      ...(existing || {}),
       id: existing ? existing.id : (/^[a-z0-9]{6,30}$/.test(e.id || "") ? e.id : randomUUID().replace(/-/g, "").slice(0, 12)),
       date,
-      start: time(e.start),
-      end: time(e.end),
-      place: cleanText(e.place, 120),
-      courts: num(e.courts, 0, 50, 0),
-      fee: num(e.fee, 0, 1000000, 0),
-      max: num(e.max, 0, 500, 0), // 0 = không giới hạn
+      start: fromSheet ? existing.start : time(e.start),
+      end: fromSheet ? existing.end : time(e.end),
+      place: fromSheet ? existing.place : cleanText(e.place, 120),
+      courts: num(e.courts, 0, 50, null), // null = chưa rõ (không hiện)
+      fee: num(e.fee, 0, 1000000, null),  // null = chưa rõ; 0 = miễn phí
+      max: num(e.max, 0, 500, 0),         // 0 = không giới hạn
       shoes: e.shoes !== false,
       note: cleanText(e.note, 300),
       closed: !!e.closed,
+      hidden: !!e.hidden,
       regs: existing ? existing.regs : [],
     },
   };
@@ -71,7 +81,8 @@ function publicView(ev, today) {
   const regs = ev.regs || [];
   return {
     id: ev.id, date: ev.date, start: ev.start, end: ev.end, place: ev.place,
-    courts: ev.courts, fee: ev.fee, max: ev.max, shoes: ev.shoes, note: ev.note,
+    courts: ev.courts == null ? null : ev.courts, fee: ev.fee == null ? null : ev.fee, max: ev.max, shoes: ev.shoes, note: ev.note,
+    mapUrl: ev.mapUrl || "", booker: ev.booker || "", sheetNote: ev.sheetNote || "",
     closed: !!ev.closed || ev.date < today,
     count: regs.length,
     full: ev.max > 0 && regs.length >= ev.max,
@@ -98,7 +109,150 @@ async function listEvents(store) {
   return docs.filter(Boolean);
 }
 
-export async function handle(req, store, now = new Date()) {
+// ---------- Đọc Google Sheet ----------
+const stripVi = (t) => String(t == null ? "" : t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase().replace(/\s+/g, " ").trim();
+const cellText = (v) => String(v == null ? "" : v).normalize("NFKC").replace(/\s+/g, " ").trim();
+
+export function sheetFileId(url) {
+  const m = String(url || "").match(/\/d\/([a-zA-Z0-9_-]{15,})/) || String(url || "").match(/[?&]id=([a-zA-Z0-9_-]{15,})/);
+  return m ? m[1] : null;
+}
+
+// Thử tải file dưới dạng .xlsx: Google Sheet thật (export) hoặc file .xlsx nằm trong Drive (download).
+async function downloadSheet(url, fetchImpl) {
+  const id = sheetFileId(url);
+  if (!id) throw new Error("Link Google Sheet không hợp lệ");
+  const tries = [
+    "https://docs.google.com/spreadsheets/d/" + id + "/export?format=xlsx",
+    "https://drive.google.com/uc?export=download&id=" + id,
+    "https://drive.usercontent.google.com/download?id=" + id + "&export=download&confirm=t",
+  ];
+  for (const u of tries) {
+    try {
+      const res = await fetchImpl(u, { redirect: "follow" });
+      if (!res.ok) continue;
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length > 4 && buf[0] === 0x50 && buf[1] === 0x4b) return buf; // "PK" = file xlsx (zip)
+    } catch (e) { /* thử cách kế tiếp */ }
+  }
+  throw new Error("Không đọc được file. Hãy mở quyền chia sẻ: Share → Truy cập chung → \"Bất kỳ ai có đường liên kết\" (Người xem)");
+}
+
+function parseDate(t) {
+  const m = cellText(t).match(/(\d{4})[\/\-.](\d{1,2})[\/\-.](\d{1,2})/);
+  if (!m) return null;
+  const y = +m[1], mo = +m[2], d = +m[3];
+  if (mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+  return y + "-" + String(mo).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+}
+function parseTimes(t) {
+  const times = cellText(t).match(/\d{1,2}:\d{2}/g) || [];
+  const f = (x) => (x ? x.padStart(5, "0") : "");
+  return { start: f(times[0]), end: f(times[1]) };
+}
+const normPlace = (t) => cellText(t).replace(/\s+/g, "").replace(/スポーツルーム/g, "").replace(/区民/g, "");
+
+// Trả về { rows:[...], skipped:n }. Bỏ qua dòng Chú Thích "Sân Tập", dòng không có ngày. KHÔNG lấy cột Account.
+export function parseSheetBuffer(buf) {
+  const wb = XLSX.read(buf, { type: "buffer", cellDates: false });
+  const maps = [];
+  const rows = [];
+  let skipped = 0;
+  for (const name of wb.SheetNames) {
+    const grid = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: false, defval: "" });
+    if (/^map$/i.test(name.trim())) {
+      for (const r of grid) {
+        const place = cellText(r[0]), link = cellText(r[1]);
+        if (place && /^https?:\/\//i.test(link)) maps.push({ key: normPlace(place), url: link });
+      }
+      continue;
+    }
+    const hi = grid.findIndex((r) => r.some((c) => stripVi(c) === "ngay"));
+    if (hi < 0) continue;
+    const col = {};
+    grid[hi].forEach((c, i) => { const k = stripVi(c); if (k && !(k in col)) col[k] = i; });
+    const get = (r, ...keys) => { for (const k of keys) if (k in col) return r[col[k]]; return ""; };
+    for (const r of grid.slice(hi + 1)) {
+      const date = parseDate(get(r, "ngay"));
+      if (!date) continue;
+      const note = cellText(get(r, "chu thich"));
+      if (SKIP_NOTE.test(note)) { skipped++; continue; }
+      const { start, end } = parseTimes(get(r, "thoi gian"));
+      const place = cellText(get(r, "san"));
+      const optNum = (...k) => { const v = cellText(get(r, ...k)).replace(/[^\d]/g, ""); return v === "" ? null : parseInt(v, 10); };
+      rows.push({
+        date, start, end, place,
+        booker: cellText(get(r, "lay san")).slice(0, 60),
+        sheetNote: note.slice(0, 300),
+        courts: optNum("so san"), fee: optNum("phi", "phi/nguoi"), max: optNum("toi da", "so nguoi toi da"),
+      });
+    }
+  }
+  const findMap = (place) => {
+    const k = normPlace(place);
+    if (!k) return "";
+    const hit = maps.find((m) => m.key === k) || maps.find((m) => m.key.startsWith(k) || k.startsWith(m.key));
+    return hit ? hit.url : "";
+  };
+  rows.forEach((r) => { r.mapUrl = findMap(r.place); });
+  return { rows, skipped };
+}
+
+async function getMeta(store) {
+  return (await store.get("meta", { type: "json" })) || {};
+}
+
+// Đồng bộ các buổi từ Sheet vào store. Giữ nguyên người đăng ký + phần admin đã chỉnh (số sân/phí/tối đa/giày/ghi chú/đóng/ẩn).
+export async function syncFromSheet(store, now, fetchImpl) {
+  const meta = await getMeta(store);
+  const url = meta.sheetUrl || DEFAULT_SHEET_URL;
+  const today = todayJst(now);
+  try {
+    const buf = await downloadSheet(url, fetchImpl);
+    const { rows, skipped } = parseSheetBuffer(buf);
+    const upcoming = rows.filter((r) => r.date >= today);
+    const existing = (await listEvents(store)).filter((e) => e.src === "sheet");
+    const free = new Set(existing.map((e) => e.id));
+    const take = (pred) => { const e = existing.find((x) => free.has(x.id) && pred(x)); if (e) free.delete(e.id); return e; };
+    let added = 0, updated = 0;
+    for (const r of upcoming) {
+      const m = take((e) => e.date === r.date && e.place === r.place && e.start === r.start)
+        || take((e) => e.date === r.date && e.place === r.place)
+        || take((e) => e.date === r.date && e.start === r.start);
+      const fromSheet = { date: r.date, start: r.start, end: r.end, place: r.place, mapUrl: r.mapUrl, booker: r.booker, sheetNote: r.sheetNote, gone: false };
+      if (r.courts != null) fromSheet.courts = r.courts;
+      if (r.fee != null) fromSheet.fee = r.fee;
+      if (r.max != null) fromSheet.max = r.max;
+      if (m) {
+        await mutate(store, "ev_" + m.id, (ev) => ({ data: { ...ev, ...fromSheet } }));
+        updated++;
+      } else {
+        const id = randomUUID().replace(/-/g, "").slice(0, 12);
+        await store.setJSON("ev_" + id, {
+          id, src: "sheet", courts: null, fee: null, max: 0, shoes: true, note: "", closed: false, hidden: false, regs: [], ...fromSheet,
+        });
+        added++;
+      }
+    }
+    let removed = 0, gone = 0;
+    for (const id of free) {
+      const e = existing.find((x) => x.id === id);
+      if (e.date < today) continue; // buổi đã qua: để nguyên
+      if ((e.regs || []).length === 0) { await store.delete("ev_" + id); removed++; }
+      else { await mutate(store, "ev_" + id, (ev) => ({ data: { ...ev, gone: true } })); gone++; }
+    }
+    const result = { at: now.toISOString(), ok: true, added, updated, removed, gone, skipped, total: upcoming.length };
+    await store.setJSON("meta", { ...meta, sheetUrl: url, last: result });
+    return result;
+  } catch (err) {
+    const result = { at: now.toISOString(), ok: false, error: String(err && err.message || err) };
+    await store.setJSON("meta", { ...meta, sheetUrl: url, last: result });
+    return result;
+  }
+}
+
+export async function handle(req, store, now = new Date(), deps = {}) {
+  const fetchImpl = deps.fetch || globalThis.fetch;
   const url = new URL(req.url);
   const today = todayJst(now);
   const admin = isAdmin(req);
@@ -106,12 +260,19 @@ export async function handle(req, store, now = new Date()) {
   if (req.method === "GET") {
     const wantAdmin = url.searchParams.get("admin") === "1";
     if (wantAdmin && !admin) return reply({ ok: false, error: "bad_pin", message: "Sai mã PIN" }, 401);
+    // Tự cập nhật từ Google Sheet nếu bản trên máy chủ đã cũ (không làm trang chậm quá 8 giây)
+    let meta = await getMeta(store);
+    const lastAt = meta.last && meta.last.at ? Date.parse(meta.last.at) : 0;
+    if (!wantAdmin && now.getTime() - lastAt > SYNC_EVERY_MS) {
+      await Promise.race([syncFromSheet(store, now, fetchImpl), new Promise((r) => setTimeout(r, 8000))]);
+      meta = await getMeta(store);
+    }
     const docs = await listEvents(store);
     docs.sort((a, b) => (a.date + (a.start || "")).localeCompare(b.date + (b.start || "")));
     if (wantAdmin) {
-      return reply({ ok: true, today, events: docs.map((d) => ({ ...d, past: d.date < today })) });
+      return reply({ ok: true, today, sheetUrl: meta.sheetUrl || DEFAULT_SHEET_URL, sync: meta.last || null, events: docs.map((d) => ({ ...d, past: d.date < today })) });
     }
-    const upcoming = docs.filter((d) => d.date >= today).map((d) => publicView(d, today));
+    const upcoming = docs.filter((d) => d.date >= today && !d.hidden).map((d) => publicView(d, today));
     return reply({ ok: true, today, events: upcoming });
   }
 
@@ -178,6 +339,19 @@ export async function handle(req, store, now = new Date()) {
     if (s.error) return reply({ ok: false, error: "bad_event", message: s.error }, 400);
     await store.setJSON("ev_" + s.event.id, s.event);
     return reply({ ok: true, event: s.event });
+  }
+
+  if (action === "setSheet") {
+    const u = cleanText(body.url, 300);
+    if (!sheetFileId(u)) return reply({ ok: false, error: "bad_url", message: "Link Google Sheet không hợp lệ" }, 400);
+    const meta = await getMeta(store);
+    await store.setJSON("meta", { ...meta, sheetUrl: u });
+    return reply({ ok: true });
+  }
+
+  if (action === "syncSheet") {
+    const result = await syncFromSheet(store, now, fetchImpl);
+    return reply({ ok: result.ok, sync: result, message: result.ok ? undefined : result.error }, result.ok ? 200 : 502);
   }
 
   if (action === "delete") {

@@ -475,6 +475,16 @@
         <button type="button" class="primary" id="evNeedPinBtn">☁ Nhập mã PIN</button>
       </div>
       <div id="evAdmin" style="display:none;">
+        <div class="card" id="evSheetCard">
+          <h2>📄 Lịch sân từ Google Sheet</h2>
+          <p class="tab-hint" style="margin:0 0 10px;">Quản lý lịch sân trong Google Sheet — app tự đọc lại mỗi ~15 phút (khi có người mở trang lịch) hoặc bấm nút bên dưới. Dòng có Chú Thích <b>"Sân Tập"</b> được bỏ qua, cột <b>Account</b> không hiển thị.</p>
+          <div class="row" style="margin-bottom:8px;">
+            <input type="text" id="evSheetUrl" placeholder="Link Google Sheet" style="flex:1 1 0; min-width:0; width:auto;">
+            <button type="button" class="ghost" id="evSheetSaveBtn" style="flex:0 0 auto; width:auto;">Lưu link</button>
+          </div>
+          <button type="button" class="primary" id="evSyncBtn" style="width:100%;">🔄 Cập nhật từ Google Sheet</button>
+          <div id="evSyncStatus" class="tab-hint" style="margin:8px 0 0;"></div>
+        </div>
         <div class="card">
           <h2 id="evFormTitle">➕ Thêm buổi chơi</h2>
           <div class="row">
@@ -3721,8 +3731,23 @@
       if(r.status === 401){ toast("Sai mã PIN — bật lại đồng bộ"); return; }
       if(r.status === 404 || !r.body.ok){ document.getElementById("evEmpty").style.display = "block"; document.getElementById("evEmpty").textContent = "Chưa kết nối được máy chủ lịch (cần bản deploy có Netlify Functions)."; return; }
       ev.list = r.body.events || []; ev.loaded = true; ev.today = r.body.today;
+      var su = document.getElementById("evSheetUrl"); if(su && document.activeElement !== su) su.value = r.body.sheetUrl || "";
+      evSyncStatus(r.body.sync);
       evRender();
     }).catch(function(){ /* mất mạng: giữ nguyên */ });
+  }
+
+  function evSyncStatus(sy){
+    var el = document.getElementById("evSyncStatus"); if(!el) return;
+    if(!sy){ el.style.color = ""; el.textContent = "Chưa cập nhật lần nào."; return; }
+    var t = new Date(sy.at); var hh = ("0" + t.getHours()).slice(-2) + ":" + ("0" + t.getMinutes()).slice(-2);
+    if(sy.ok){
+      el.style.color = "var(--good)";
+      el.textContent = "✓ Cập nhật lúc " + hh + " — " + sy.total + " buổi sắp tới (mới " + sy.added + ", cập nhật " + sy.updated + (sy.removed ? ", bỏ " + sy.removed : "") + (sy.gone ? ", " + sy.gone + " buổi không còn trong Sheet" : "") + (sy.skipped ? ", bỏ qua " + sy.skipped + " dòng Sân Tập" : "") + ")";
+    } else {
+      el.style.color = "var(--bad)";
+      el.textContent = "⚠ Lần cập nhật " + hh + " lỗi: " + (sy.error || "không rõ");
+    }
   }
 
   function evFmtDate(d){
@@ -3750,7 +3775,8 @@
       return '<div class="card evCard' + (e.past ? " evPast" : "") + '">' +
         '<div style="display:flex; justify-content:space-between; gap:8px; align-items:flex-start;">' +
           '<div><div style="font-weight:800; font-size:17px;">' + evFmtDate(e.date) + (e.start ? " · " + evEsc(e.start) + (e.end ? "–" + evEsc(e.end) : "") : "") + '</div>' +
-          '<div style="font-size:13px; color:var(--ink-soft); margin-top:2px;">📍 ' + evEsc(e.place || "—") + (e.courts ? " · " + e.courts + " sân" : "") + " · " + (e.fee ? "¥" + e.fee.toLocaleString("ja-JP") : "Miễn phí") + (e.shoes ? " · 👟" : "") + '</div></div>' +
+          '<div style="font-size:13px; color:var(--ink-soft); margin-top:2px;">📍 ' + evEsc(e.place || "—") + (e.courts ? " · " + e.courts + " sân" : "") + (e.fee != null ? " · " + (e.fee ? "¥" + e.fee.toLocaleString("ja-JP") : "Miễn phí") : " · chưa có phí") + (e.shoes ? " · 👟" : "") + '</div>' +
+          (e.src === "sheet" ? '<div style="font-size:12px; margin-top:3px; color:var(--court-deep); font-weight:700;">📄 Từ Google Sheet' + (e.booker ? " · lấy sân: " + evEsc(e.booker) : "") + (e.sheetNote ? " · " + evEsc(e.sheetNote) : "") + (e.hidden ? ' · <span style="color:#888;">đang ẩn khỏi trang công khai</span>' : "") + (e.gone ? ' · <span style="color:var(--bad);">không còn trong Sheet</span>' : "") + '</div>' : (e.hidden ? '<div style="font-size:12px; margin-top:3px; color:#888; font-weight:700;">đang ẩn khỏi trang công khai</div>' : "")) + '</div>' +
           '<div style="text-align:right; flex:0 0 auto;"><div style="font-weight:800; font-size:18px;">' + regs.length + (e.max > 0 ? " / " + e.max : "") + '</div><div style="font-size:12px; font-weight:700; color:' + statusColor + ';">' + status + '</div></div>' +
         '</div>' +
         (e.note ? '<div style="font-size:13px; color:var(--ink-soft); margin-top:6px;">📝 ' + evEsc(e.note) + '</div>' : "") +
@@ -3760,6 +3786,7 @@
           '<button type="button" class="primary" data-act="today" data-ev="' + evEsc(e.id) + '"' + (regs.length ? "" : " disabled") + '>📋 Đưa vào "Hôm nay"</button>' +
           '<button type="button" class="ghost" data-act="edit" data-ev="' + evEsc(e.id) + '">Sửa</button>' +
           '<button type="button" class="ghost" data-act="toggle" data-ev="' + evEsc(e.id) + '">' + (e.closed ? "Mở lại" : "Đóng đăng ký") + '</button>' +
+          '<button type="button" class="ghost" data-act="hide" data-ev="' + evEsc(e.id) + '">' + (e.hidden ? "Hiện lại" : "Ẩn") + '</button>' +
           '<button type="button" class="ghost danger" data-act="del" data-ev="' + evEsc(e.id) + '">Xoá</button>' +
         '</div></div>';
     }).join("");
@@ -3767,9 +3794,13 @@
 
   function evFind(id){ return ev.list.find(function(x){ return x.id === id; }); }
 
+  function evLockSheetFields(lock){
+    ["evDate","evStart","evEnd","evPlace"].forEach(function(id){ document.getElementById(id).disabled = lock; });
+  }
   function evResetForm(){
     var last = evLastGet();
     ev.editing = null;
+    evLockSheetFields(false);
     document.getElementById("evFormTitle").textContent = "➕ Thêm buổi chơi";
     document.getElementById("evSaveBtn").textContent = "Lưu buổi chơi";
     document.getElementById("evCancelEditBtn").style.display = "none";
@@ -3801,7 +3832,7 @@
       note: document.getElementById("evNote").value
     };
     var old = ev.editing ? evFind(ev.editing) : null;
-    if(old) data.closed = old.closed;
+    if(old){ data.closed = old.closed; data.hidden = old.hidden; }
     ev.busy = true;
     evApi("POST", {action: "upsert", event: data}).then(function(r){
       ev.busy = false;
@@ -3820,6 +3851,23 @@
     var done = function(){ toast("Đã sao chép link lịch"); };
     if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(f.value).then(done, function(){ try{ document.execCommand("copy"); done(); }catch(e){} });
     else { try{ document.execCommand("copy"); done(); }catch(e){} }
+  });
+  document.getElementById("evSheetSaveBtn").addEventListener("click", function(){
+    var url = document.getElementById("evSheetUrl").value.trim();
+    evApi("POST", {action: "setSheet", url: url}).then(function(r){ toast(r.body.ok ? "Đã lưu link Google Sheet" : (r.body.message || "Không lưu được")); });
+  });
+  document.getElementById("evSyncBtn").addEventListener("click", function(){
+    var btn = document.getElementById("evSyncBtn");
+    if(btn.disabled) return;
+    btn.disabled = true; btn.textContent = "Đang đọc Google Sheet…";
+    var url = document.getElementById("evSheetUrl").value.trim();
+    var go = url ? evApi("POST", {action: "setSheet", url: url}) : Promise.resolve({body: {ok: true}});
+    go.then(function(){ return evApi("POST", {action: "syncSheet"}); }).then(function(r){
+      btn.disabled = false; btn.textContent = "🔄 Cập nhật từ Google Sheet";
+      if(r.body.sync) evSyncStatus(r.body.sync);
+      toast(r.body.ok ? "Đã cập nhật lịch từ Google Sheet" : (r.body.message || "Không đọc được Google Sheet"));
+      evLoad();
+    }).catch(function(){ btn.disabled = false; btn.textContent = "🔄 Cập nhật từ Google Sheet"; toast("Mất kết nối, thử lại nhé"); });
   });
   document.getElementById("evNeedPinBtn").addEventListener("click", function(){ document.getElementById("cloudChip").click(); });
 
@@ -3862,7 +3910,13 @@
       document.getElementById("evMax").value = item.max || "";
       document.getElementById("evShoes").checked = item.shoes !== false;
       document.getElementById("evNote").value = item.note || "";
+      evLockSheetFields(item.src === "sheet");
+      if(item.src === "sheet") toast("Ngày/giờ/địa điểm lấy từ Google Sheet — sửa trong Sheet");
       document.getElementById("evFormTitle").scrollIntoView({behavior: "smooth", block: "center"});
+      return;
+    }
+    if(act === "hide"){
+      evApi("POST", {action: "upsert", event: Object.assign({}, item, {hidden: !item.hidden})}).then(function(){ evLoad(); toast(item.hidden ? "Đã hiện lại trên trang lịch" : "Đã ẩn khỏi trang lịch"); });
       return;
     }
     if(act === "toggle"){
