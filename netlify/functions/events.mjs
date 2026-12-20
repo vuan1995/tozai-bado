@@ -229,7 +229,7 @@ export async function syncFromSheet(store, now, fetchImpl) {
       } else {
         const id = randomUUID().replace(/-/g, "").slice(0, 12);
         await store.setJSON("ev_" + id, {
-          id, src: "sheet", courts: null, fee: null, max: 0, shoes: true, note: "", closed: false, hidden: false, regs: [], ...fromSheet,
+          id, src: "sheet", courts: null, fee: null, max: 0, shoes: true, note: "", closed: true, hidden: false, regs: [], ...fromSheet, // mới lấy từ Sheet: chỉ xem, admin bấm "Mở đăng ký" thì mọi người mới đăng ký được
         });
         added++;
       }
@@ -292,7 +292,7 @@ export async function handle(req, store, now = new Date(), deps = {}) {
     if (!name) return reply({ ok: false, error: "bad_name", message: "Hãy nhập tên" }, 400);
     if (!token) return reply({ ok: false, error: "bad_token" }, 400);
     const r = await mutate(store, "ev_" + cleanText(body.eventId, 40), (ev) => {
-      if (ev.closed || ev.date < today) return { error: "closed", status: 409, message: "Buổi chơi đã đóng đăng ký" };
+      if (ev.closed || ev.date < today) return { error: "closed", status: 409, message: "Buổi này chưa mở đăng ký" };
       const regs = ev.regs || [];
       if (regs.some((x) => normName(x.name) === normName(name))) return { error: "duplicate", status: 409, message: "Tên này đã đăng ký rồi" };
       if (regs.filter((x) => x.token === token).length >= MAX_PER_TOKEN) return { error: "too_many", status: 429, message: "Một thiết bị chỉ đăng ký tối đa " + MAX_PER_TOKEN + " tên" };
@@ -369,6 +369,23 @@ export async function handle(req, store, now = new Date(), deps = {}) {
       return { data: { ...ev, regs } };
     });
     return r.status === 200 ? reply({ ok: true, event: r.body.data }) : reply(r.body, r.status);
+  }
+
+  if (action === "adminAddMany") {
+    const names = (Array.isArray(body.names) ? body.names : []).map((n) => cleanText(n, MAX_NAME)).filter(Boolean).slice(0, 200);
+    if (!names.length) return reply({ ok: false, error: "bad_name", message: "Chưa có tên nào" }, 400);
+    let added = 0, dup = [];
+    const r = await mutate(store, "ev_" + cleanText(body.eventId, 40), (ev) => {
+      added = 0; dup = [];
+      const regs = (ev.regs || []).slice();
+      for (const name of names) {
+        if (regs.some((x) => normName(x.name) === normName(name))) { dup.push(name); continue; }
+        regs.push({ name, token: "admin", at: new Date().toISOString() }); // admin nhập trước: không bị giới hạn tối đa, kể cả khi chưa mở đăng ký
+        added++;
+      }
+      return { data: { ...ev, regs } };
+    });
+    return r.status === 200 ? reply({ ok: true, added, duplicates: dup, event: r.body.data }) : reply(r.body, r.status);
   }
 
   if (action === "adminRemove") {

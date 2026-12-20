@@ -435,6 +435,9 @@
   .evNames{display:flex; flex-wrap:wrap; gap:6px; margin-top:10px;}
   .evName{background:var(--pink-100); color:var(--ink); border-radius:99px; padding:4px 6px 4px 11px; font-size:14px; font-weight:600; display:inline-flex; align-items:center; gap:4px;}
   .evX{border:0; background:#fff; color:var(--bad); border-radius:50%; width:22px; height:22px; font-size:11px; font-weight:800; padding:0; cursor:pointer; line-height:22px;}
+  .evBulkBox{margin:6px 0 10px; border:1.5px dashed var(--pink-200); border-radius:14px; padding:8px 10px;}
+  .evBulkBox summary{cursor:pointer; font-weight:700; color:var(--court-deep); font-size:14px;}
+  .evBulkBox textarea{width:100%; margin:8px 0; font-size:16px; border:1.5px solid var(--border); border-radius:12px; padding:10px; font-family:inherit;}
   .evBtns{display:flex; flex-wrap:wrap; gap:8px;}
   .evBtns button{flex:1 1 auto; min-width:0;}
   .evBtns button.primary{flex:1 1 100%;}
@@ -3777,14 +3780,18 @@
     // đang gõ tên thêm người → không vẽ lại
     var a = document.activeElement;
     if(a && a.classList && a.classList.contains("evAddName") && box.contains(a)) return;
-    var keep = {};
+    var keep = {}, keepBulk = {};
     box.querySelectorAll(".evAddName").forEach(function(i){ if(i.value) keep[i.getAttribute("data-ev")] = i.value; });
+    // đang gõ/dán danh sách nhiều người → không vẽ lại (tránh mất chữ)
+    var busyBulk = false;
+    box.querySelectorAll(".evBulk").forEach(function(i){ if(i.value || i === document.activeElement) busyBulk = true; });
+    if(busyBulk) return;
     document.getElementById("evEmpty").style.display = ev.list.length ? "none" : "block";
     document.getElementById("evEmpty").textContent = "Chưa có buổi chơi nào. Thêm ở trên nhé.";
     box.innerHTML = ev.list.map(function(e){
       var regs = e.regs || [];
       var full = e.max > 0 && regs.length >= e.max;
-      var status = e.past ? "Đã qua" : (e.closed ? "Đã đóng đăng ký" : (full ? "Đủ người" : "Đang mở đăng ký"));
+      var status = e.past ? "Đã qua" : (e.closed ? "Chưa mở đăng ký (chỉ xem)" : (full ? "Đủ người" : "Đang mở đăng ký"));
       var statusColor = e.past ? "#888" : (e.closed ? "#888" : (full ? "#C62F3F" : "#25A06A"));
       var names = regs.length ? regs.map(function(r, i){
         return '<span class="evName">' + (i+1) + '. ' + evEsc(r.name) + ' <button type="button" class="evX" data-act="rm" data-ev="' + evEsc(e.id) + '" data-name="' + evEsc(r.name) + '" title="Xoá">✕</button></span>';
@@ -3799,10 +3806,14 @@
         (e.note ? '<div style="font-size:13px; color:var(--ink-soft); margin-top:6px;">📝 ' + evEsc(e.note) + '</div>' : "") +
         '<div class="evNames">' + names + '</div>' +
         '<div class="row" style="margin:10px 0 8px;"><input type="text" class="evAddName" data-ev="' + evEsc(e.id) + '" placeholder="Thêm tên người (admin)" maxlength="40" style="flex:1 1 0; min-width:0; width:auto;" value="' + evEsc(keep[e.id] || "") + '"><button type="button" class="ghost" data-act="add" data-ev="' + evEsc(e.id) + '" style="flex:0 0 auto;">Thêm</button></div>' +
+        '<details class="evBulkBox"><summary>➕ Nhập trước nhiều người</summary>' +
+          '<textarea class="evBulk" data-ev="' + evEsc(e.id) + '" rows="5" placeholder="Dán danh sách (mỗi dòng 1 tên, hoặc tin nhắn đánh số 1. 2. 3.)">' + evEsc(keepBulk[e.id] || "") + '</textarea>' +
+          '<button type="button" class="ghost" data-act="addmany" data-ev="' + evEsc(e.id) + '" style="width:100%;">Thêm tất cả vào danh sách</button>' +
+        '</details>' +
         '<div class="evBtns">' +
           '<button type="button" class="primary" data-act="today" data-ev="' + evEsc(e.id) + '"' + (regs.length ? "" : " disabled") + '>📋 Đưa vào "Hôm nay"</button>' +
           '<button type="button" class="ghost" data-act="edit" data-ev="' + evEsc(e.id) + '">Sửa</button>' +
-          '<button type="button" class="ghost" data-act="toggle" data-ev="' + evEsc(e.id) + '">' + (e.closed ? "Mở lại" : "Đóng đăng ký") + '</button>' +
+          '<button type="button" class="ghost" data-act="toggle" data-ev="' + evEsc(e.id) + '">' + (e.closed ? "✅ Mở đăng ký" : "Đóng đăng ký") + '</button>' +
           '<button type="button" class="ghost" data-act="hide" data-ev="' + evEsc(e.id) + '">' + (e.hidden ? "Hiện lại" : "Ẩn") + '</button>' +
           '<button type="button" class="ghost danger" data-act="del" data-ev="' + evEsc(e.id) + '">Xoá</button>' +
         '</div></div>';
@@ -3904,6 +3915,21 @@
     var b = e.target.closest("button[data-act]"); if(!b) return;
     var act = b.getAttribute("data-act"), id = b.getAttribute("data-ev"), item = evFind(id);
     if(act === "add"){ evAddName(id, b.parentNode.querySelector(".evAddName")); return; }
+    if(act === "addmany"){
+      var ta = b.parentNode.querySelector(".evBulk");
+      var list = parseBulkNames(ta.value || "");
+      if(!list.length){ toast("Chưa có tên nào để thêm"); return; }
+      b.disabled = true;
+      evApi("POST", {action: "adminAddMany", eventId: id, names: list}).then(function(r){
+        b.disabled = false;
+        if(r.body.ok){
+          ta.value = "";
+          toast("Đã thêm " + r.body.added + " người" + (r.body.duplicates && r.body.duplicates.length ? " (bỏ qua " + r.body.duplicates.length + " tên trùng)" : ""));
+          evLoad();
+        } else toast(r.body.message || "Không thêm được");
+      }).catch(function(){ b.disabled = false; toast("Mất kết nối, thử lại nhé"); });
+      return;
+    }
     if(act === "rm"){
       var nm = b.getAttribute("data-name");
       showChoiceModal("Xoá khỏi danh sách?", "Xoá \"" + nm + "\" khỏi buổi này?", [
