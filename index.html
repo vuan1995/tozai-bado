@@ -400,6 +400,16 @@
   .hist-date{font-size:15.5px;}
   .hist-amt{font-size:17px;}
 
+  /* ===== Nhập nhanh trên tab Hôm nay ===== */
+  details.quickadd{background:var(--pink-50); border:1.5px dashed var(--pink-200); border-radius:18px; margin:2px 0 14px;}
+  details.quickadd > summary{cursor:pointer; padding:12px 14px; font-weight:800; font-size:14px; color:var(--court-deep); list-style:none; display:flex; align-items:center; gap:8px;}
+  details.quickadd > summary::-webkit-details-marker{display:none;}
+  details.quickadd > summary::after{content:"\25BE"; margin-left:auto; transition:transform .2s;}
+  details.quickadd[open] > summary::after{transform:rotate(180deg);}
+  .quickadd-body{padding:0 14px 14px;}
+  .qa-note{font-size:13px; line-height:1.6; color:var(--ink-soft); margin:0 0 10px;}
+  .qa-btns{display:flex; gap:8px; margin-top:12px;}
+
   @keyframes bob{0%,100%{transform:translateY(0)} 50%{transform:translateY(-3px)}}
   @keyframes floaty{0%,100%{transform:translateY(0) rotate(0)} 50%{transform:translateY(-6px) rotate(10deg)}}
   @keyframes cardIn{from{opacity:0; transform:translateY(14px)}}
@@ -483,6 +493,21 @@
           <h2 style="margin:0;">Ai ra sân hôm nay?</h2>
           <button type="button" class="link" id="uncheckAllBtn" style="font-weight:700;">Bỏ tick tất cả</button>
         </div>
+        <details class="quickadd" id="todayQuickAdd" open>
+          <summary>📋 Nhập nhanh người tham gia (dán tin nhắn đăng ký)</summary>
+          <div class="quickadd-body">
+            <p class="qa-note">Dán nguyên tin nhắn đăng ký (dạng "1.An", "2.Vy"...), app tự lọc ra tên. Ai có tên trong danh sách sẽ được <b>đăng ký có mặt hôm nay</b>, ai không có tên sẽ bị bỏ tick. Nếu có 2 tên giống nhau (VD "Dũng" và "Dũng edo"), app sẽ <b>hỏi bạn có gộp không</b> (chọn gộp thì lần dán sau app nhớ, không hỏi lại).</p>
+            <textarea id="todayBulkText" rows="5" placeholder="Dán danh sách đăng ký vào đây..." style="width:100%; padding:10px 11px; border:1.5px solid var(--border); border-radius:9px; font-size:14px; font-family:inherit; resize:vertical;"></textarea>
+            <div id="todayBulkPreview" style="margin-top:10px; display:none;">
+              <label>Sẽ thêm <span id="todayBulkPreviewCount">0</span> người mới:</label>
+              <div id="todayBulkPreviewList" style="font-size:13.5px; color:var(--ink-soft); line-height:1.7;"></div>
+            </div>
+            <div class="qa-btns">
+              <button class="ghost" id="todayBulkPreviewBtn" style="flex:1;">Xem trước</button>
+              <button class="primary" id="todayBulkAddBtn" style="flex:1;">Thêm + điểm danh</button>
+            </div>
+          </div>
+        </details>
         <div id="leaveSettleBanner" style="display:none; margin-bottom:12px;">
           <button class="primary" id="leaveSettleBtn" style="width:100%;">💰 Tính tiền cho người vừa về (<span id="leaveSettleCount">0</span>)</button>
         </div>
@@ -677,7 +702,7 @@
           <button class="ghost" id="addPlayerBtn">+ Thêm</button>
         </div>
         <p style="font-size:12px; color:var(--ink-soft); margin:8px 0 14px; line-height:1.6;">
-          Dùng ô này khi có 1 người đến chơi ngoài danh sách đăng ký: gõ tên rồi bấm "+ Thêm" — nếu tên đã có sẵn trong danh sách, app sẽ tự đánh dấu người đó có mặt hôm nay (không tạo trùng tên); nếu là tên mới hoàn toàn thì sẽ thêm người chơi mới. Việc này không ảnh hưởng đến trạng thái điểm danh của bất kỳ ai khác.
+          Dùng ô này khi có 1 người đến chơi ngoài danh sách đăng ký: gõ tên rồi bấm "+ Thêm" — nếu tên đã có sẵn trong danh sách, app sẽ tự đánh dấu người đó có mặt hôm nay (không tạo trùng tên); nếu tên chỉ giống (VD "Dũng" và "Dũng edo") app sẽ hỏi bạn có gộp không; nếu là tên mới hoàn toàn thì sẽ thêm người chơi mới. Việc này không ảnh hưởng đến trạng thái điểm danh của bất kỳ ai khác.
         </p>
         <div id="playerManageList"></div>
         <p class="empty" id="noPlayersHint2" style="padding:20px 4px; display:none;">Chưa có người chơi nào. Thêm ở bên trên.</p>
@@ -2997,8 +3022,12 @@
     if(!name){ toast("Nhập tên trước đã"); return; }
     var level = LEVELS.indexOf(newPlayerLevel.value) !== -1 ? newPlayerLevel.value : DEFAULT_LEVEL;
     var gender = GENDERS.indexOf(newPlayerGender.value) !== -1 ? newPlayerGender.value : DEFAULT_GENDER;
-    var existingPlayer = findPlayerForName(name); // trùng tên (kể cả "Dung" ~ "Dung Edo") → dùng lại người cũ
+    resolveBulkNames([name], function(res){
+      finishAddPlayer(name, level, gender, res.entries[0] ? res.entries[0].player : null);
+    }, true);
+  }
 
+  function finishAddPlayer(name, level, gender, existingPlayer){
     var targetId;
     var toastMsg;
     if(existingPlayer){
@@ -3215,10 +3244,11 @@
   // có số thứ tự thì vẫn chấp nhận luôn dòng đó như 1 cái tên trần (vd gõ tay thêm 1 người ngoài
   // danh sách đăng ký, hoặc dán danh sách không đánh số) — chỉ bỏ qua dòng trống hoặc chỉ có
   // gạch đầu dòng/dấu chấm lẻ.
-  // ---------- TÊN TRÙNG ----------
-  // Coi 2 tên là CÙNG 1 NGƯỜI khi các từ của tên ngắn hơn khớp đúng từ đầu của tên dài hơn
-  // (không phân biệt hoa/thường): "Dung" và "Dung Edo" là 1 người, tên chính là "Dung".
-  // "Dung" và "Dũng" hay "Dung" và "Dungx" thì KHÔNG coi là trùng (phải khớp nguyên từ).
+  // ---------- TÊN GIỐNG NHAU ----------
+  // 2 tên "giống nhau" khi các từ của tên ngắn khớp đúng từ đầu của tên dài (không phân biệt
+  // hoa/thường): "Dung" ~ "Dung Edo". "Dung" và "Dungx" thì KHÔNG giống (phải khớp nguyên từ).
+  // - Trùng HỆT (cùng tên) → coi là 1 người, tự động.
+  // - Chỉ GIỐNG (vd "Dũng" và "Dũng edo") → app HỎI người dùng có gộp không; mặc định là 2 người riêng.
   function normName(n){ return String(n || "").trim().toLowerCase().replace(/\s+/g, " "); }
   function sameNamePerson(a, b){
     var x = normName(a), y = normName(b);
@@ -3229,31 +3259,109 @@
     for(var i = 0; i < shortW.length; i++){ if(shortW[i] !== longW[i]) return false; }
     return true;
   }
-  // Tìm người chơi đã có sẵn ứng với 1 cái tên: ưu tiên trùng hệt, không thì lấy người trùng
-  // theo quy tắc trên có tên ngắn nhất.
-  function findPlayerForName(name){
+  function nameWordCount(n){ return normName(n).split(" ").length; }
+  function findExactPlayer(name){
     var n = normName(name);
-    var exact = players.find(function(x){ return normName(x.name) === n; });
-    if(exact) return exact;
-    var cands = players.filter(function(x){ return sameNamePerson(x.name, name); });
-    if(cands.length === 0) return null;
-    cands.sort(function(a, b){ return normName(a.name).split(" ").length - normName(b.name).split(" ").length; });
-    return cands[0];
+    return players.find(function(x){ return normName(x.name) === n; }) || null;
   }
-  // Gộp các tên trùng NGAY TRONG danh sách dán vào: giữ vị trí đầu tiên, lấy tên ngắn hơn làm tên chính.
-  function dedupeNameList(names){
-    var out = [], merged = [];
-    names.forEach(function(n){
-      var idx = out.findIndex(function(o){ return sameNamePerson(o, n); });
-      if(idx === -1){ out.push(n); return; }
-      var keep = out[idx];
-      var nWords = normName(n).split(" ").length, kWords = normName(keep).split(" ").length;
-      var chosen = nWords < kWords ? n : keep;
-      var dropped = chosen === n ? keep : n;
-      out[idx] = chosen;
-      merged.push({dropped: dropped, kept: chosen});
+  // Nhớ lựa chọn "gộp" để lần dán sau không hỏi lại: tên bị gộp (viết thường) → tên người được giữ.
+  var ALIAS_KEY = "bmt_name_aliases_v1";
+  function loadAliases(){ try { return JSON.parse(localStorage.getItem(ALIAS_KEY) || "{}") || {}; } catch(e){ return {}; } }
+  function saveAlias(dropped, kept){
+    try { var a = loadAliases(); a[normName(dropped)] = normName(kept); localStorage.setItem(ALIAS_KEY, JSON.stringify(a)); } catch(e){}
+  }
+  // Xử lý lần lượt từng tên trong danh sách: trùng hệt → tự gộp; chỉ giống → hỏi người dùng.
+  // Kết quả (qua callback done): entries = [{name, player}] (player = người đã có sẵn hoặc null nếu là người mới),
+  // merged = các cặp người dùng đã chọn gộp. Bấm "Huỷ" ở hộp hỏi = dừng, chưa thêm gì (done không được gọi).
+  function resolveBulkNames(rawNames, done, noAlias){
+    var aliases = noAlias ? {} : loadAliases();
+    var queue = rawNames.slice();
+    var entries = [];
+    var merged = [];
+    function next(){
+      if(queue.length === 0){ done({entries: entries, merged: merged}); return; }
+      var n = queue.shift();
+      var nn = normName(n);
+      if(entries.some(function(e){ return normName(e.name) === nn; })){ next(); return; }
+      var exact = findExactPlayer(n);
+      if(exact){
+        if(!entries.some(function(e){ return e.player && e.player.id === exact.id; })) entries.push({name: exact.name, player: exact});
+        next();
+        return;
+      }
+      if(aliases[nn]){ // trước đây đã chọn gộp tên này vào 1 người khác
+        var target = findExactPlayer(aliases[nn]);
+        if(target){
+          if(!entries.some(function(e){ return e.player && e.player.id === target.id; })) entries.push({name: target.name, player: target});
+          next();
+          return;
+        }
+      }
+      var cands = [];
+      entries.forEach(function(e){ if(sameNamePerson(e.name, n)) cands.push({entry: e}); });
+      players.forEach(function(pl){
+        if(sameNamePerson(pl.name, n) && !entries.some(function(e){ return e.player && e.player.id === pl.id; })) cands.push({player: pl});
+      });
+      var ci = 0;
+      function askNext(){
+        if(ci >= cands.length){ entries.push({name: n, player: null}); next(); return; }
+        var c = cands[ci++];
+        var otherName = c.entry ? c.entry.name : c.player.name;
+        var shorter = nameWordCount(n) < nameWordCount(otherName) ? n : otherName;
+        showChoiceModal(
+          "Tên giống nhau — gộp không?",
+          "\u201C" + n + "\u201D và \u201C" + otherName + "\u201D có thể là cùng một người. Bạn muốn xử lý thế nào? (Bấm Huỷ để dừng, chưa thêm ai.)",
+          [
+            {label: "Giữ 2 người riêng", onClick: askNext},
+            {label: "Cùng một người \u2192 gộp thành \u201C" + (c.player ? c.player.name : shorter) + "\u201D", ghost: true, onClick: function(){
+              if(c.player){
+                entries.push({name: c.player.name, player: c.player});
+                merged.push({dropped: n, kept: c.player.name});
+                saveAlias(n, c.player.name);
+              } else {
+                var keptName = nameWordCount(n) < nameWordCount(c.entry.name) ? n : c.entry.name;
+                var dropped = keptName === n ? c.entry.name : n;
+                if(!c.entry.player) c.entry.name = keptName;
+                merged.push({dropped: dropped, kept: c.entry.player ? c.entry.player.name : keptName});
+                saveAlias(dropped, c.entry.player ? c.entry.player.name : keptName);
+              }
+              next();
+            }}
+          ]
+        );
+      }
+      askNext();
+    }
+    next();
+  }
+  // Gợi ý hiển thị ở phần "Xem trước": các cặp tên giống nhau sẽ được hỏi khi thêm.
+  function bulkSimilarHints(names){
+    var hints = [], seen = {};
+    var uniq = [];
+    names.forEach(function(n){ if(uniq.every(function(u){ return normName(u) !== normName(n); })) uniq.push(n); });
+    var al = loadAliases();
+    function add(a, b){
+      var k = [normName(a), normName(b)].sort().join("|");
+      if(seen[k]) return;
+      if(al[normName(a)] === normName(b) || al[normName(b)] === normName(a)) return; // đã chọn gộp từ trước
+      seen[k] = true;
+      hints.push([a, b]);
+    }
+    uniq.forEach(function(a, i){
+      for(var j = i + 1; j < uniq.length; j++){ if(sameNamePerson(a, uniq[j])) add(a, uniq[j]); }
+      if(!findExactPlayer(a)) players.forEach(function(pl){ if(sameNamePerson(pl.name, a)) add(a, pl.name); });
     });
-    return {list: out, merged: merged};
+    return hints;
+  }
+
+  // Bỏ ghi chú đi kèm tên trong tin nhắn đăng ký: "(~20:30)", "17h30-", "~20:30", "17:30-19:00"...
+  function cleanPersonName(raw){
+    var n = String(raw || "").trim();
+    var orig = n;
+    n = n.replace(/\s*[（(][^)）]*[)）]\s*/g, " ");
+    n = n.replace(/\s*[~～]?\s*\d{1,2}\s*(?:h|:|giờ|g)\s*\d{0,2}\s*(?:[-~～–]+\s*(?:\d{1,2}\s*(?:h|:|giờ|g)?\s*\d{0,2})?)?\s*$/i, "");
+    n = n.replace(/[\s\-~～–]+$/, "").replace(/\s+/g, " ").trim();
+    return n || orig;
   }
 
   function parseBulkNames(text){
@@ -3263,7 +3371,7 @@
     var numbered = [];
     lines.forEach(function(line){
       var m = line.match(/^\d+\s*[.)、]\s*(.*)$/);
-      if(m && m[1].trim()) numbered.push(m[1].trim());
+      if(m && m[1].trim()) numbered.push(cleanPersonName(m[1]));
     });
     if(numbered.length > 0) return numbered;
     // Không có dòng đánh số nào → coi mỗi dòng là 1 cái tên trần (gõ tay thêm người), nhưng vẫn
@@ -3272,7 +3380,7 @@
       var bare = line.replace(/^[-•*]\s*/, "").trim();
       if(!bare) return null;
       if(/https?:|www\.|[:@]/.test(bare) || bare.split(/\s+/).length > 5 || bare.length > 40) return null;
-      return bare;
+      return cleanPersonName(bare);
     }).filter(Boolean);
   }
 
@@ -3280,13 +3388,15 @@
     return players.map(function(p){ return p.name.trim().toLowerCase(); });
   }
 
-  document.getElementById("bulkPreviewBtn").addEventListener("click", function(){
-    var text = document.getElementById("bulkText").value;
-    var parsed = dedupeNameList(parseBulkNames(text));
-    var names = parsed.list;
-    var box = document.getElementById("bulkPreview");
-    var listEl = document.getElementById("bulkPreviewList");
-    var countEl = document.getElementById("bulkPreviewCount");
+  // Xem trước danh sách dán (dùng chung cho tab Người chơi và tab Hôm nay).
+  function bulkPreview(ids){
+    var text = document.getElementById(ids.text).value;
+    var raw = parseBulkNames(text);
+    var names = [];
+    raw.forEach(function(n){ if(names.every(function(u){ return normName(u) !== normName(n); })) names.push(n); });
+    var box = document.getElementById(ids.box);
+    var listEl = document.getElementById(ids.list);
+    var countEl = document.getElementById(ids.count);
 
     if(names.length === 0){
       box.style.display = "block";
@@ -3297,34 +3407,36 @@
 
     var newCount = 0;
     listEl.innerHTML = names.map(function(n){
-      var ex = findPlayerForName(n);
+      var ex = findExactPlayer(n);
       if(!ex) newCount++;
-      var note = "";
-      if(ex){
-        note = ' <span style="color:var(--bad);">— đã có' + (normName(ex.name) !== normName(n) ? ' (' + escapeHtml(ex.name) + ')' : '') + ', sẽ bỏ qua</span>';
-      }
+      var note = ex ? ' <span style="color:var(--bad);">\u2014 đã có trong danh sách, sẽ dùng lại</span>' : '';
       return '<div>' + escapeHtml(n) + note + '</div>';
-    }).join("") + parsed.merged.map(function(m){
-      return '<div style="color:var(--ink-soft);">Gộp trùng tên: "' + escapeHtml(m.dropped) + '" → "' + escapeHtml(m.kept) + '"</div>';
+    }).join("") + bulkSimilarHints(names).map(function(h){
+      return '<div style="color:var(--court-deep); font-weight:700;">\u26A0 "' + escapeHtml(h[0]) + '" giống "' + escapeHtml(h[1]) + '" \u2014 app sẽ hỏi bạn có gộp không khi thêm</div>';
     }).join("");
     countEl.textContent = newCount;
     box.style.display = "block";
-  });
+  }
 
-  document.getElementById("bulkAddBtn").addEventListener("click", function(){
-    var text = document.getElementById("bulkText").value;
-    var parsedAdd = dedupeNameList(parseBulkNames(text));
-    var names = parsedAdd.list;
-    if(names.length === 0){
+  // Thêm + điểm danh từ tin nhắn đăng ký (dùng chung cho tab Người chơi và tab Hôm nay).
+  function bulkAdd(ids){
+    var text = document.getElementById(ids.text).value;
+    var raw = parseBulkNames(text);
+    if(raw.length === 0){
       toast("Không tìm thấy tên nào để thêm");
       return;
     }
-    var matchedIds = {}; // id những người có trong danh sách dán hôm nay (đã gộp tên trùng)
+    resolveBulkNames(raw, function(res){ applyBulkEntries(res, ids); });
+  }
+
+  function applyBulkEntries(parsedAdd, ids){
+    var names = parsedAdd.entries;
+    var matchedIds = {}; // id những người có trong danh sách dán hôm nay
     var added = 0;
-    names.forEach(function(n){
-      var ex = findPlayerForName(n);
+    names.forEach(function(e){
+      var ex = e.player;
       if(ex){ matchedIds[ex.id] = true; return; }
-      var p = {id: uid(), name: n, level: DEFAULT_LEVEL, gender: DEFAULT_GENDER};
+      var p = {id: uid(), name: e.name, level: DEFAULT_LEVEL, gender: DEFAULT_GENDER};
       players.push(p);
       // Người mới toanh qua danh sách dán vào — đăng ký tham gia hôm nay nhưng CHƯA check-in,
       // vì đây là đăng ký trước, chưa chắc đã có mặt ở sân (xem ghi chú bên dưới).
@@ -3367,16 +3479,25 @@
       syncPlayerWithCourts(p.id);
     });
 
-    document.getElementById("bulkText").value = "";
-    document.getElementById("bulkPreview").style.display = "none";
+    document.getElementById(ids.text).value = "";
+    document.getElementById(ids.box).style.display = "none";
+    var qa = document.getElementById("todayQuickAdd");
+    if(qa && ids.text === "todayBulkText") qa.open = false;
     renderPlayerManage();
     renderAttendance();
     var msg = "Đã điểm danh " + names.length + " người đăng ký tham gia hôm nay";
     if(parsedAdd.merged.length) msg += " (gộp " + parsedAdd.merged.length + " tên trùng)";
     if(added) msg += " (" + added + " người mới)";
-    if(newlyRegistered) msg += " — " + newlyRegistered + " người cần bấm Check-in khi đến sân";
+    if(newlyRegistered) msg += " \u2014 " + newlyRegistered + " người cần bấm Check-in khi đến sân";
     toast(msg);
-  });
+  }
+
+  var BULK_IDS_PLAYERS = {text:"bulkText", box:"bulkPreview", list:"bulkPreviewList", count:"bulkPreviewCount"};
+  var BULK_IDS_TODAY = {text:"todayBulkText", box:"todayBulkPreview", list:"todayBulkPreviewList", count:"todayBulkPreviewCount"};
+  document.getElementById("bulkPreviewBtn").addEventListener("click", function(){ bulkPreview(BULK_IDS_PLAYERS); });
+  document.getElementById("bulkAddBtn").addEventListener("click", function(){ bulkAdd(BULK_IDS_PLAYERS); });
+  document.getElementById("todayBulkPreviewBtn").addEventListener("click", function(){ bulkPreview(BULK_IDS_TODAY); });
+  document.getElementById("todayBulkAddBtn").addEventListener("click", function(){ bulkAdd(BULK_IDS_TODAY); });
 
   // ---------- TUBES TAB ----------
   function renderTubes(){
@@ -3584,8 +3705,9 @@
     choiceModalOptions.innerHTML = "";
     (options || []).forEach(function(opt){
       var btn = document.createElement("button");
-      btn.className = "primary";
+      btn.className = opt.ghost ? "ghost" : "primary";
       btn.style.width = "100%";
+      if(opt.ghost) btn.style.padding = "12px 14px";
       btn.textContent = opt.label;
       btn.addEventListener("click", function(){
         hideChoiceModal();
