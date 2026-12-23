@@ -472,13 +472,11 @@
     <section class="view" id="view-events">
       <div class="card" id="evLinkCard">
         <h2>🔗 Link lịch gửi cho mọi người</h2>
-        <p class="tab-hint" style="margin:0 0 10px;">Mọi người mở link này để xem lịch và tự bấm đăng ký (không cần mã PIN). Gửi vào nhóm Zalo/LINE.</p>
+        <p class="tab-hint" style="margin:0 0 10px;">Bấm "Sao chép" rồi gửi vào nhóm Zalo/LINE: gồm link xem lịch + đăng ký (không cần PIN) và link 1 chạm để theo dõi lịch CLB trong Google Calendar.</p>
         <div class="row" style="margin-bottom:0;">
           <input type="text" id="evLinkField" readonly style="flex:1 1 0; min-width:0; width:auto;">
           <button type="button" class="primary" id="evCopyBtn" style="flex:0 0 auto; width:auto; padding-left:18px; padding-right:18px;">Sao chép</button>
         </div>
-        <p class="tab-hint" style="margin:10px 0 6px;">📆 Muốn mọi người có lịch CLB tự hiện trong Google Calendar? Gửi link này, họ bấm 1 lần là theo dõi được:</p>
-        <button type="button" class="ghost" id="evCopySubBtn" style="width:100%;">📆 Sao chép link theo dõi Google Calendar</button>
       </div>
       <div class="card" id="evNeedPin" style="display:none;">
         <h2>🔒 Cần bật đồng bộ</h2>
@@ -800,7 +798,7 @@
       </div>
       <div class="card">
         <h2>Danh sách người chơi</h2>
-        <p class="tab-hint">Thêm người mới ở ô bên dưới. Có tin nhắn đăng ký thì dán vào khung <b>Nhập nhanh</b> ở cuối trang.</p>
+        <p class="tab-hint">Thêm người mới ở ô bên dưới. Có tin nhắn đăng ký thì dán ở tab <b>Hôm nay</b> (mục "Nhập nhanh người tham gia").</p>
         <div class="add-row">
           <input type="text" id="newPlayerName" placeholder="Tên người chơi mới">
           <select id="newPlayerGender" style="flex:0 0 auto; width:auto;"></select>
@@ -814,21 +812,6 @@
         <p class="empty" id="noPlayersHint2" style="padding:20px 4px; display:none;">Chưa có người chơi nào. Thêm ở bên trên.</p>
       </div>
 
-      <div class="card">
-        <h2>Nhập nhanh từ tin nhắn đăng ký</h2>
-        <p style="font-size:12.5px; color:var(--ink-soft); margin:0 0 10px; line-height:1.6;">
-          Dán nguyên tin nhắn đăng ký (dạng "1.An", "2.Vy"...) vào đây — app sẽ tự lọc ra tên, bỏ qua tiêu đề, địa điểm, dòng trống. <b>Lưu ý: danh sách dán vào đây được coi là TOÀN BỘ người tham gia hôm nay</b> — ai có tên trong danh sách này sẽ tự tick "có mặt", ai không có tên sẽ tự BỊ BỎ TICK. Nếu chỉ muốn thêm 1 người đến chơi ngoài danh sách (không muốn ảnh hưởng đến những người đã điểm danh), dùng ô "+ Thêm" ở thẻ phía trên thay vì dán vào đây.
-        </p>
-        <textarea id="bulkText" rows="6" placeholder="Dán danh sách đăng ký vào đây..." style="width:100%; padding:10px 11px; border:1.5px solid var(--border); border-radius:9px; font-size:14px; font-family:inherit; resize:vertical;"></textarea>
-        <div id="bulkPreview" style="margin-top:10px; display:none;">
-          <label>Sẽ thêm <span id="bulkPreviewCount">0</span> người:</label>
-          <div id="bulkPreviewList" style="font-size:13.5px; color:var(--ink-soft); line-height:1.7;"></div>
-        </div>
-        <div style="display:flex; gap:8px; margin-top:12px;">
-          <button class="ghost" id="bulkPreviewBtn" style="flex:1;">Xem trước</button>
-          <button class="primary" id="bulkAddBtn" style="flex:1;">Thêm + điểm danh hôm nay</button>
-        </div>
-      </div>
       <div class="card">
         <h2>Ghi chú</h2>
         <p style="font-size:13px; color:var(--ink-soft); line-height:1.6; margin:0;">
@@ -3709,10 +3692,7 @@
     toast(msg);
   }
 
-  var BULK_IDS_PLAYERS = {text:"bulkText", box:"bulkPreview", list:"bulkPreviewList", count:"bulkPreviewCount"};
   var BULK_IDS_TODAY = {text:"todayBulkText", box:"todayBulkPreview", list:"todayBulkPreviewList", count:"todayBulkPreviewCount"};
-  document.getElementById("bulkPreviewBtn").addEventListener("click", function(){ bulkPreview(BULK_IDS_PLAYERS); });
-  document.getElementById("bulkAddBtn").addEventListener("click", function(){ bulkAdd(BULK_IDS_PLAYERS); });
   document.getElementById("todayBulkPreviewBtn").addEventListener("click", function(){ bulkPreview(BULK_IDS_TODAY); });
   document.getElementById("todayBulkAddBtn").addEventListener("click", function(){ bulkAdd(BULK_IDS_TODAY); });
 
@@ -3877,12 +3857,15 @@
   });
   document.getElementById("evCancelEditBtn").addEventListener("click", evResetForm);
 
+  function evCopyText(text, msg){
+    var done = function(){ toast(msg); };
+    if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function(){ toast(text); });
+    else { var tmp = document.createElement("textarea"); tmp.value = text; document.body.appendChild(tmp); tmp.select(); try{ document.execCommand("copy"); done(); }catch(e){ toast(text); } tmp.remove(); }
+  }
   document.getElementById("evCopyBtn").addEventListener("click", function(){
-    var f = document.getElementById("evLinkField");
-    f.select();
-    var done = function(){ toast("Đã sao chép link lịch"); };
-    if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(f.value).then(done, function(){ try{ document.execCommand("copy"); done(); }catch(e){} });
-    else { try{ document.execCommand("copy"); done(); }catch(e){} }
+    var lich = document.getElementById("evLinkField").value;
+    var sub = "https://calendar.google.com/calendar/r?cid=" + encodeURIComponent("webcal://" + location.host + "/lich.ics");
+    evCopyText("🏸 Lịch chơi Tozai Bado (xem + đăng ký):\n" + lich + "\n\n📆 Theo dõi lịch CLB trong Google Calendar (bấm 1 lần):\n" + sub, "Đã sao chép link lịch + Google Calendar");
   });
   document.getElementById("evSheetSaveBtn").addEventListener("click", function(){
     var url = document.getElementById("evSheetUrl").value.trim();
@@ -3900,12 +3883,6 @@
       toast(r.body.ok ? "Đã cập nhật lịch từ Google Sheet" : (r.body.message || "Không đọc được Google Sheet"));
       evLoad();
     }).catch(function(){ btn.disabled = false; btn.textContent = "🔄 Cập nhật từ Google Sheet"; toast("Mất kết nối, thử lại nhé"); });
-  });
-  document.getElementById("evCopySubBtn").addEventListener("click", function(){
-    var link = "https://calendar.google.com/calendar/r?cid=" + encodeURIComponent("webcal://" + location.host + "/lich.ics");
-    var done = function(){ toast("Đã sao chép link theo dõi lịch CLB"); };
-    if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, function(){ toast(link); });
-    else { var tmp = document.createElement("textarea"); tmp.value = link; document.body.appendChild(tmp); tmp.select(); try{ document.execCommand("copy"); done(); }catch(e){ toast(link); } tmp.remove(); }
   });
   document.getElementById("evNeedPinBtn").addEventListener("click", function(){ document.getElementById("cloudChip").click(); });
 
