@@ -251,6 +251,61 @@ export async function syncFromSheet(store, now, fetchImpl) {
   }
 }
 
+// ---------- Xuất lịch .ics (thêm vào Google Calendar / Apple / Outlook, hoặc đăng ký theo dõi) ----------
+const icsEsc = (t) => String(t == null ? "" : t).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+function icsFold(line) { // dòng tối đa 75 byte, xuống dòng bằng CRLF + dấu cách
+  const out = []; let cur = ""; let bytes = 0;
+  for (const ch of line) {
+    const b = Buffer.byteLength(ch);
+    if (bytes + b > 74) { out.push(cur); cur = " " + ch; bytes = 1 + b; } else { cur += ch; bytes += b; }
+  }
+  out.push(cur);
+  return out.join("\r\n");
+}
+const pad2 = (n) => String(n).padStart(2, "0");
+// Giờ Nhật (UTC+9, không có giờ mùa hè) → chuỗi UTC dạng 20261226T073000Z
+function jstToUtcStamp(dateStr, timeStr, addMinutes = 0) {
+  const [y, mo, d] = dateStr.split("-").map(Number);
+  const [h, mi] = timeStr.split(":").map(Number);
+  const t = new Date(Date.UTC(y, mo - 1, d, h - 9, mi) + addMinutes * 60000);
+  return t.getUTCFullYear() + pad2(t.getUTCMonth() + 1) + pad2(t.getUTCDate()) + "T" + pad2(t.getUTCHours()) + pad2(t.getUTCMinutes()) + "00Z";
+}
+export function buildIcs(events, origin, now = new Date()) {
+  const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+  const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Tozai Bado//Lich san//VI", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    "X-WR-CALNAME:Tozai Bado - Lịch chơi cầu lông", "X-WR-TIMEZONE:Asia/Tokyo", "REFRESH-INTERVAL;VALUE=DURATION:PT6H", "X-PUBLISHED-TTL:PT6H"];
+  for (const e of events) {
+    const link = origin + "/lich?buoi=" + e.id;
+    const desc = [
+      e.closed ? "Buổi này chưa mở đăng ký." : "Đăng ký tại: " + link,
+      e.courts ? "Số sân: " + e.courts : "", e.fee != null ? "Phí: " + (e.fee ? "¥" + e.fee + "/người" : "miễn phí") : "",
+      e.max > 0 ? "Tối đa " + e.max + " người" : "", e.shoes ? "Nhớ mang giày cầu lông vào sân" : "",
+      e.sheetNote || "", e.note || "", e.mapUrl ? "Bản đồ: " + e.mapUrl : "",
+    ].filter(Boolean).join("\n");
+    L.push("BEGIN:VEVENT", "UID:" + e.id + "@tozai-bado", "DTSTAMP:" + stamp);
+    if (e.start) {
+      const startMin = (+e.start.slice(0, 2)) * 60 + (+e.start.slice(3, 5));
+      let dur = 120;
+      if (e.end) { dur = (+e.end.slice(0, 2)) * 60 + (+e.end.slice(3, 5)) - startMin; if (dur <= 0) dur += 1440; }
+      L.push("DTSTART:" + jstToUtcStamp(e.date, e.start), "DTEND:" + jstToUtcStamp(e.date, e.start, dur));
+    } else {
+      const [y, mo, d] = e.date.split("-").map(Number);
+      const nx = new Date(Date.UTC(y, mo - 1, d + 1));
+      L.push("DTSTART;VALUE=DATE:" + e.date.replace(/-/g, ""), "DTEND;VALUE=DATE:" + nx.getUTCFullYear() + pad2(nx.getUTCMonth() + 1) + pad2(nx.getUTCDate()));
+    }
+    L.push("SUMMARY:" + icsEsc("🏸 Tozai Bado" + (e.place ? " – " + e.place : "")));
+    if (e.place) L.push("LOCATION:" + icsEsc(e.place));
+    L.push("DESCRIPTION:" + icsEsc(desc), "URL:" + link, "TRANSP:OPAQUE");
+    if (e.start) {
+      L.push("BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Sắp đến giờ chơi cầu lông", "TRIGGER:-PT2H", "END:VALARM");
+      L.push("BEGIN:VALARM", "ACTION:DISPLAY", "DESCRIPTION:Mai chơi cầu lông nhé", "TRIGGER:-P1D", "END:VALARM");
+    }
+    L.push("END:VEVENT");
+  }
+  L.push("END:VCALENDAR");
+  return L.map(icsFold).join("\r\n") + "\r\n";
+}
+
 export async function handle(req, store, now = new Date(), deps = {}) {
   const fetchImpl = deps.fetch || globalThis.fetch;
   const url = new URL(req.url);
@@ -273,6 +328,12 @@ export async function handle(req, store, now = new Date(), deps = {}) {
       return reply({ ok: true, today, sheetUrl: meta.sheetUrl || DEFAULT_SHEET_URL, sync: meta.last || null, events: docs.map((d) => ({ ...d, past: d.date < today })) });
     }
     const upcoming = docs.filter((d) => d.date >= today && !d.hidden).map((d) => publicView(d, today));
+    if (url.searchParams.get("format") === "ics") {
+      return new Response(buildIcs(upcoming, url.origin, now), {
+        status: 200,
+        headers: { "content-type": "text/calendar; charset=utf-8", "content-disposition": 'inline; filename="tozai-bado.ics"', "cache-control": "public, max-age=900" },
+      });
+    }
     return reply({ ok: true, today, events: upcoming });
   }
 

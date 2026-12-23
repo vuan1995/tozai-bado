@@ -38,6 +38,14 @@
   .time{ font-size:18px; font-weight:800; }
   .place{ font-size:14px; color:var(--soft); margin-top:2px; word-break:break-word; }
   a.map{ display:inline-block; margin-top:5px; font-size:13px; font-weight:700; color:var(--pink-deep); text-decoration:none; background:var(--pink-100); padding:3px 10px; border-radius:99px; }
+  .calrow{ padding:0 14px 16px; }
+  .calrow .cl{ font-size:13px; font-weight:700; color:var(--soft); margin-bottom:6px; }
+  .calrow .cl.mine{ color:var(--good); }
+  .calbtns{ display:flex; flex-wrap:wrap; gap:8px; }
+  .calbtn{ flex:1 1 auto; text-align:center; text-decoration:none; font-weight:800; font-size:14px; padding:10px 12px; border-radius:12px; border:2px solid var(--pink-200); color:var(--pink-deep); background:#fff; cursor:pointer; font-family:inherit; }
+  .calbtn.g{ background:var(--pink-100); }
+  .subscribe{ text-align:center; margin:4px 0 14px; font-size:14px; }
+  .subscribe a{ color:var(--pink-deep); font-weight:800; text-decoration:none; }
   .tag-today{ display:inline-block; background:var(--gold); color:#6a4a00; font-size:11px; font-weight:800; padding:2px 8px; border-radius:99px; margin-left:6px; vertical-align:middle; }
   .chips{ display:flex; flex-wrap:wrap; gap:8px; padding:12px 14px 0; }
   .chip{ background:var(--pink-100); color:var(--pink-deep); font-weight:700; font-size:13px; padding:5px 11px; border-radius:99px; }
@@ -96,6 +104,7 @@
       <li>Nhớ <b>mang giày cầu lông</b> vào sân.</li>
     </ol>
   </div>
+  <div class="subscribe">📆 <a id="subLink" href="#">Theo dõi toàn bộ lịch CLB trong Google Calendar</a><br><span style="color:var(--soft); font-size:12px;">Đăng ký một lần, buổi chơi mới tự hiện trong lịch của bạn</span></div>
   <div id="list"><div class="state"><div class="em">🏸</div>Đang tải lịch…</div></div>
   <footer>Tự cập nhật mỗi ít giây · Tozai Bado · <a href="/?admin" style="color:inherit;">🔐 Admin</a></footer>
 </main>
@@ -160,8 +169,65 @@
     if(ev.closed) action = '<div class="closed shut">🔒 Chưa mở đăng ký — chỉ xem lịch</div>';
     else if(ev.full) action = '<div class="closed full">😢 Đã đủ người, hết chỗ</div>';
     else action = '<div class="reg"><form data-reg="' + esc(ev.id) + '" autocomplete="off"><input type="text" name="name" maxlength="40" placeholder="Tên của bạn" value="' + esc(lastName) + '" aria-label="Tên của bạn"><input class="hp" type="text" name="website" tabindex="-1" autocomplete="off"><button class="go" type="submit"' + (busy[ev.id] ? " disabled" : "") + '>Đăng ký</button></form><div class="msg" id="msg-' + esc(ev.id) + '"></div></div>';
-    return '<section class="card"><div class="top"><div class="date"><div class="dw">' + DOW[d.getUTCDay()] + '</div><div class="dd">' + p[2].replace(/^0/,"") + '</div><div class="dm">Th' + p[1].replace(/^0/,"") + '</div></div><div class="info"><div class="time">' + esc(time) + (isToday ? '<span class="tag-today">HÔM NAY</span>' : "") + '</div><div class="place">📍 ' + esc(ev.place || "Chưa có địa điểm") + '</div>' + (ev.mapUrl ? '<a class="map" href="' + esc(ev.mapUrl) + '" target="_blank" rel="noopener">🗺️ Xem bản đồ / chỉ đường</a>' : "") +'</div></div><div class="chips">' + chips + '</div>' + (ev.booker ? '<div class="note">🙋 Người lấy sân: <b>' + esc(ev.booker) + '</b></div>' : "") + ((ev.note || ev.sheetNote) ? '<div class="note">📝 ' + esc([ev.sheetNote, ev.note].filter(Boolean).join(" · ")) + '</div>' : "") + meter + names + action + '</section>';
+    var mineHere = (mine[ev.id] || []).length > 0;
+    var cal = '<div class="calrow"><div class="cl' + (mineHere ? " mine" : "") + '">' + (mineHere ? "🎉 Bạn đã đăng ký — thêm vào lịch để không quên:" : "📅 Thêm buổi này vào lịch của bạn:") + '</div><div class="calbtns"><a class="calbtn g" target="_blank" rel="noopener" href="' + esc(gcalUrl(ev)) + '">📅 Google Calendar</a><button type="button" class="calbtn" data-ics="' + esc(ev.id) + '">⬇️ Apple / Outlook</button></div></div>';
+    return '<section class="card"><div class="top"><div class="date"><div class="dw">' + DOW[d.getUTCDay()] + '</div><div class="dd">' + p[2].replace(/^0/,"") + '</div><div class="dm">Th' + p[1].replace(/^0/,"") + '</div></div><div class="info"><div class="time">' + esc(time) + (isToday ? '<span class="tag-today">HÔM NAY</span>' : "") + '</div><div class="place">📍 ' + esc(ev.place || "Chưa có địa điểm") + '</div>' + (ev.mapUrl ? '<a class="map" href="' + esc(ev.mapUrl) + '" target="_blank" rel="noopener">🗺️ Xem bản đồ / chỉ đường</a>' : "") +'</div></div><div class="chips">' + chips + '</div>' + (ev.booker ? '<div class="note">🙋 Người lấy sân: <b>' + esc(ev.booker) + '</b></div>' : "") + ((ev.note || ev.sheetNote) ? '<div class="note">📝 ' + esc([ev.sheetNote, ev.note].filter(Boolean).join(" · ")) + '</div>' : "") + meter + names + action + cal + '</section>';
   }
+
+  // ---------- Thêm vào lịch ----------
+  function p2(n){ return (n < 10 ? "0" : "") + n; }
+  function calTimes(ev){ // trả về {allDay, s, e} dạng YYYYMMDDTHHMMSS (giờ Nhật) hoặc YYYYMMDD
+    var d = ev.date.replace(/-/g, "");
+    if(!ev.start) { var q = ev.date.split("-"); var nx = new Date(Date.UTC(+q[0], +q[1]-1, +q[2] + 1)); return { allDay:true, s:d, e:nx.getUTCFullYear() + p2(nx.getUTCMonth()+1) + p2(nx.getUTCDate()) }; }
+    var sm = +ev.start.slice(0,2) * 60 + +ev.start.slice(3,5), dur = 120;
+    if(ev.end){ dur = +ev.end.slice(0,2) * 60 + +ev.end.slice(3,5) - sm; if(dur <= 0) dur += 1440; }
+    var q2 = ev.date.split("-"); var st = new Date(Date.UTC(+q2[0], +q2[1]-1, +q2[2], +ev.start.slice(0,2), +ev.start.slice(3,5)));
+    var en = new Date(st.getTime() + dur * 60000);
+    var f = function(x){ return x.getUTCFullYear() + p2(x.getUTCMonth()+1) + p2(x.getUTCDate()) + "T" + p2(x.getUTCHours()) + p2(x.getUTCMinutes()) + "00"; };
+    return { allDay:false, s:f(st), e:f(en) };
+  }
+  function calDesc(ev){
+    var link = location.origin + "/lich?buoi=" + ev.id;
+    return [ev.closed ? "Buổi này chưa mở đăng ký." : "Đăng ký / xem danh sách: " + link,
+      ev.courts ? "Số sân: " + ev.courts : "", ev.fee != null ? "Phí: " + (ev.fee ? "¥" + ev.fee + "/người" : "miễn phí") : "",
+      ev.max > 0 ? "Tối đa " + ev.max + " người" : "", ev.shoes ? "Nhớ mang giày cầu lông vào sân" : "",
+      ev.sheetNote || "", ev.note || "", ev.mapUrl ? "Bản đồ: " + ev.mapUrl : ""].filter(Boolean).join("\n");
+  }
+  function gcalUrl(ev){
+    var t = calTimes(ev);
+    var q = "action=TEMPLATE&text=" + encodeURIComponent("🏸 Tozai Bado" + (ev.place ? " – " + ev.place : "")) +
+      "&dates=" + t.s + "/" + t.e + (t.allDay ? "" : "&ctz=Asia%2FTokyo") +
+      "&location=" + encodeURIComponent(ev.place || "") + "&details=" + encodeURIComponent(calDesc(ev));
+    return "https://calendar.google.com/calendar/render?" + q;
+  }
+  function icsEsc(x){ return String(x).replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n"); }
+  function makeIcs(ev){
+    var t = calTimes(ev);
+    var L = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//Tozai Bado//Lich san//VI","CALSCALE:GREGORIAN","METHOD:PUBLISH","BEGIN:VEVENT","UID:" + ev.id + "@tozai-bado","DTSTAMP:" + new Date().toISOString().replace(/[-:]/g,"").replace(/\.\d+/,"")];
+    if(t.allDay){ L.push("DTSTART;VALUE=DATE:" + t.s, "DTEND;VALUE=DATE:" + t.e); }
+    else { L.push("DTSTART;TZID=Asia/Tokyo:" + t.s, "DTEND;TZID=Asia/Tokyo:" + t.e); }
+    L.push("SUMMARY:" + icsEsc("🏸 Tozai Bado" + (ev.place ? " – " + ev.place : "")));
+    if(ev.place) L.push("LOCATION:" + icsEsc(ev.place));
+    L.push("DESCRIPTION:" + icsEsc(calDesc(ev)), "URL:" + location.origin + "/lich?buoi=" + ev.id);
+    if(!t.allDay){ L.push("BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:Sắp đến giờ chơi cầu lông","TRIGGER:-PT2H","END:VALARM","BEGIN:VALARM","ACTION:DISPLAY","DESCRIPTION:Mai chơi cầu lông nhé","TRIGGER:-P1D","END:VALARM"); }
+    L.push("END:VEVENT","END:VCALENDAR");
+    return L.join("\r\n") + "\r\n";
+  }
+  // Tên giờ Nhật cho Apple/Outlook cần VTIMEZONE; để chắc chắn, đổi sang UTC khi tạo file
+  function toUtcIcs(ev){
+    var t = calTimes(ev); if(t.allDay) return makeIcs(ev);
+    var conv = function(s){ var d = new Date(Date.UTC(+s.slice(0,4), +s.slice(4,6)-1, +s.slice(6,8), +s.slice(9,11) - 9, +s.slice(11,13))); return d.getUTCFullYear() + p2(d.getUTCMonth()+1) + p2(d.getUTCDate()) + "T" + p2(d.getUTCHours()) + p2(d.getUTCMinutes()) + "00Z"; };
+    return makeIcs(ev).replace("DTSTART;TZID=Asia/Tokyo:" + t.s, "DTSTART:" + conv(t.s)).replace("DTEND;TZID=Asia/Tokyo:" + t.e, "DTEND:" + conv(t.e));
+  }
+  function downloadIcs(id){
+    var ev = (state.events || []).filter(function(x){ return x.id === id; })[0]; if(!ev) return;
+    var blob = new Blob([toUtcIcs(ev)], { type:"text/calendar;charset=utf-8" });
+    var a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "tozai-bado-" + ev.date + ".ics";
+    document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  }
+  listEl.addEventListener("click", function(e){
+    var b = e.target.closest("button[data-ics]"); if(b) downloadIcs(b.getAttribute("data-ics"));
+  });
 
   function api(body){
     return fetch("/api/events", { method:"POST", headers:{ "content-type":"application/json" }, body: JSON.stringify(body) })
@@ -225,6 +291,8 @@
       render();
     }).catch(function(){ state.err = true; render(); });
   }
+  (function(){ var host = location.host; var feed = "webcal://" + host + "/lich.ics";
+    document.getElementById("subLink").href = "https://calendar.google.com/calendar/r?cid=" + encodeURIComponent(feed); document.getElementById("subLink").target = "_blank"; })();
   load();
   setInterval(function(){ if(!document.hidden) load(); }, 20000);
   document.addEventListener("visibilitychange", function(){ if(!document.hidden) load(); });

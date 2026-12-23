@@ -477,6 +477,8 @@
           <input type="text" id="evLinkField" readonly style="flex:1 1 0; min-width:0; width:auto;">
           <button type="button" class="primary" id="evCopyBtn" style="flex:0 0 auto; width:auto; padding-left:18px; padding-right:18px;">Sao chép</button>
         </div>
+        <p class="tab-hint" style="margin:10px 0 6px;">📆 Muốn mọi người có lịch CLB tự hiện trong Google Calendar? Gửi link này, họ bấm 1 lần là theo dõi được:</p>
+        <button type="button" class="ghost" id="evCopySubBtn" style="width:100%;">📆 Sao chép link theo dõi Google Calendar</button>
       </div>
       <div class="card" id="evNeedPin" style="display:none;">
         <h2>🔒 Cần bật đồng bộ</h2>
@@ -3898,6 +3900,12 @@
       toast(r.body.ok ? "Đã cập nhật lịch từ Google Sheet" : (r.body.message || "Không đọc được Google Sheet"));
       evLoad();
     }).catch(function(){ btn.disabled = false; btn.textContent = "🔄 Cập nhật từ Google Sheet"; toast("Mất kết nối, thử lại nhé"); });
+  });
+  document.getElementById("evCopySubBtn").addEventListener("click", function(){
+    var link = "https://calendar.google.com/calendar/r?cid=" + encodeURIComponent("webcal://" + location.host + "/lich.ics");
+    var done = function(){ toast("Đã sao chép link theo dõi lịch CLB"); };
+    if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(done, function(){ toast(link); });
+    else { var tmp = document.createElement("textarea"); tmp.value = link; document.body.appendChild(tmp); tmp.select(); try{ document.execCommand("copy"); done(); }catch(e){ toast(link); } tmp.remove(); }
   });
   document.getElementById("evNeedPinBtn").addEventListener("click", function(){ document.getElementById("cloudChip").click(); });
 

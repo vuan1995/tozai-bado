@@ -6,3 +6,8 @@
   from = "/lich"
   to = "/lich.html"
   status = 200
+
+[[redirects]]
+  from = "/lich.ics"
+  to = "/api/events?format=ics"
+  status = 200
