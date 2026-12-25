@@ -62,6 +62,7 @@
   .names{ list-style:none; margin:0; padding:8px 14px 4px; display:grid; grid-template-columns:1fr 1fr; gap:6px 10px; }
   @media(max-width:360px){ .names{ grid-template-columns:1fr; } }
   .names li{ display:flex; align-items:center; gap:7px; font-size:15px; padding:5px 8px; border-radius:10px; background:#fafafa; min-width:0; }
+  .names li .late{ font-size:12px; color:var(--soft); font-weight:600; white-space:nowrap; }
   .names li.mine{ background:var(--pink-100); font-weight:700; }
   .names li .n{ color:var(--pink); font-weight:800; font-size:12px; flex:0 0 20px; }
   .names li .t{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -95,12 +96,13 @@
   <div class="slogan">✨ Đam Mê Tiến Bộ</div>
 </header>
 <main>
-  <div class="hello">👋 Chọn buổi chơi, <b>nhập tên rồi bấm Đăng ký</b>. Đăng ký nhầm hoặc không đi được? Bấm <b>Huỷ</b> cạnh tên của bạn (dùng đúng điện thoại đã đăng ký) để nhường chỗ cho người khác.</div>
+  <div class="hello">👋 Chọn buổi chơi, <b>nhập tên rồi bấm Đăng ký</b>. Đăng ký nhầm hoặc không đi được? Bấm <b>Huỷ</b> cạnh tên của bạn (dùng đúng điện thoại đã đăng ký) để nhường chỗ cho người khác — <b>huỷ trước buổi chơi ít nhất 1 ngày</b>.</div>
   <div class="rules">
     <b>📌 Quy định</b>
     <ol>
       <li>Link này dành riêng cho thành viên nhóm — <b>không chia sẻ link ra ngoài nhóm</b>.</li>
       <li><b>Không đăng ký giúp người ngoài nhóm.</b> Muốn dẫn người quen, hãy hỏi Admin trước và chờ Admin đồng ý.</li>
+      <li>Muốn huỷ phải <b>huỷ trước buổi chơi ít nhất 1 ngày</b>. Sau thời hạn đó, vui lòng <b>liên hệ Admin (An, Dũng, Lợi, Sang, Hạ)</b>.</li>
       <li>Nhớ <b>mang giày cầu lông</b> vào sân.</li>
     </ol>
   </div>
@@ -162,7 +164,8 @@
     var names = ev.names.length ? '<ul class="names">' + ev.names.map(function(n, i){
       var m = isMine(ev.id, n.name);
       var key = ev.id + "|" + n.name;
-      var btn = (m && !ev.closed) ? '<button data-cancel="' + esc(ev.id) + '" data-name="' + esc(n.name) + '" class="' + (pendingCancel === key ? "sure" : "") + '">' + (pendingCancel === key ? "Chắc chứ?" : "Huỷ") + '</button>' : "";
+      var late = m && !ev.closed && ev.canCancel === false;
+      var btn = late ? '<span class="late">Liên hệ Admin</span>' : (m && !ev.closed) ? '<button data-cancel="' + esc(ev.id) + '" data-name="' + esc(n.name) + '" class="' + (pendingCancel === key ? "sure" : "") + '">' + (pendingCancel === key ? "Chắc chứ?" : "Huỷ") + '</button>' : "";
       return '<li class="' + (m ? "mine" : "") + '"><span class="n">' + (i+1) + '</span><span class="t">' + esc(n.name) + '</span>' + btn + '</li>';
     }).join("") + '</ul>' : '<div class="none">Chưa có ai đăng ký — hãy là người đầu tiên! 🎉</div>';
     var action;

@@ -77,7 +77,18 @@ function sanitizeEvent(raw, existing) {
   };
 }
 
-function publicView(ev, today) {
+// Hạn tự huỷ: trước giờ bắt đầu buổi chơi CANCEL_BEFORE_H giờ (giờ Nhật). Quá hạn → phải liên hệ Admin.
+const CANCEL_BEFORE_H = 24;
+const ADMIN_NAMES = ["An", "Dũng", "Lợi", "Sang", "Hạ"];
+export function cancelDeadline(ev) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ev.date || "");
+  if (!m) return null;
+  const t = /^(\d{1,2}):(\d{2})$/.exec(ev.start || "");
+  const startUtc = Date.UTC(+m[1], +m[2] - 1, +m[3], t ? +t[1] : 0, t ? +t[2] : 0) - 9 * 3600 * 1000;
+  return new Date(startUtc - CANCEL_BEFORE_H * 3600 * 1000);
+}
+function publicView(ev, today, now = new Date()) {
+  const dl = cancelDeadline(ev);
   const regs = ev.regs || [];
   return {
     id: ev.id, date: ev.date, start: ev.start, end: ev.end, place: ev.place,
@@ -85,6 +96,8 @@ function publicView(ev, today) {
     mapUrl: ev.mapUrl || "", booker: ev.booker || "", sheetNote: ev.sheetNote || "",
     closed: !!ev.closed || ev.date < today,
     count: regs.length,
+    cancelBy: dl ? dl.toISOString() : null,
+    canCancel: dl ? now.getTime() <= dl.getTime() : true,
     full: ev.max > 0 && regs.length >= ev.max,
     names: regs.map((r) => ({ name: r.name, at: r.at })),
   };
@@ -327,7 +340,7 @@ export async function handle(req, store, now = new Date(), deps = {}) {
     if (wantAdmin) {
       return reply({ ok: true, today, sheetUrl: meta.sheetUrl || DEFAULT_SHEET_URL, sync: meta.last || null, events: docs.map((d) => ({ ...d, past: d.date < today })) });
     }
-    const upcoming = docs.filter((d) => d.date >= today && !d.hidden).map((d) => publicView(d, today));
+    const upcoming = docs.filter((d) => d.date >= today && !d.hidden).map((d) => publicView(d, today, now));
     if (url.searchParams.get("format") === "ics") {
       return new Response(buildIcs(upcoming, url.origin, now), {
         status: 200,
@@ -362,7 +375,7 @@ export async function handle(req, store, now = new Date(), deps = {}) {
       return { data: { ...ev, regs } };
     });
     if (r.status !== 200) return reply(r.body, r.status);
-    return reply({ ok: true, event: publicView(r.body.data, today) });
+    return reply({ ok: true, event: publicView(r.body.data, today, now) });
   }
 
   if (action === "cancel") {
@@ -370,13 +383,15 @@ export async function handle(req, store, now = new Date(), deps = {}) {
     const name = body.name ? normName(cleanText(body.name, MAX_NAME)) : null;
     if (!token) return reply({ ok: false, error: "bad_token" }, 400);
     const r = await mutate(store, "ev_" + cleanText(body.eventId, 40), (ev) => {
+      const dl = cancelDeadline(ev);
+      if (dl && now.getTime() > dl.getTime()) return { error: "too_late", status: 403, message: "Đã quá hạn tự huỷ (trước buổi chơi " + CANCEL_BEFORE_H + " giờ). Vui lòng liên hệ Admin: " + ADMIN_NAMES.join(", ") + "." };
       const before = (ev.regs || []).length;
       const regs = (ev.regs || []).filter((x) => !(x.token === token && (!name || normName(x.name) === name)));
       if (regs.length === before) return { error: "not_yours", status: 403, message: "Chỉ huỷ được tên đăng ký từ thiết bị này" };
       return { data: { ...ev, regs } };
     });
     if (r.status !== 200) return reply(r.body, r.status);
-    return reply({ ok: true, event: publicView(r.body.data, today) });
+    return reply({ ok: true, event: publicView(r.body.data, today, now) });
   }
 
   // ---------- Admin ----------
