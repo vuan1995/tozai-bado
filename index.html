@@ -1252,7 +1252,8 @@
   var manualLock = {};   // sân đã bấm "🔒 Quyết định" cho trận tiếp theo (người trong đó được giữ chỗ, chưa tính lượt)
   var manualEdited = {}; // sân mà bạn đã tự đổi tay đội hình tiếp theo (không bị app tự gợi ý lại)
   var pickSel = null;    // đang chọn dở: {kind:"person",id} hoặc {kind:"slot",ctx:"cur"|"next",ci,side,idx,id}
-  function resetManualPlan(){ manualDraft = {}; manualLock = {}; manualEdited = {}; pickSel = null; }
+  var manualStarted = {}; // sân đã bấm "Quyết định vào sân" (đang đấu) → mới hiện nút Kết thúc trận
+  function resetManualPlan(){ manualDraft = {}; manualLock = {}; manualEdited = {}; manualStarted = {}; pickSel = null; }
   var WAIT_LIMIT_KEY = "bmt_wait_limit_v2";
   var waitLimit = 2; // chờ QUÁ N trận (tức > N) thì nổi đỏ + bắt buộc vào sân kế tiếp; 0 = tắt
   try{ var wlSaved = parseInt(localStorage.getItem(WAIT_LIMIT_KEY), 10); if(!isNaN(wlSaved) && wlSaved >= 0 && wlSaved <= 20) waitLimit = wlSaved; }catch(e){}
@@ -2102,7 +2103,9 @@
         '<div class="court-side">' + selA + '</div>' +
         '<div class="court-vs">vs</div>' +
         '<div class="court-side">' + selB + '</div>' +
-        '<button class="court-done-btn" data-court="' + i + '">✓ Kết thúc trận</button>' +
+        (manualStarted[i]
+          ? '<div class="tab-hint" style="margin:4px 0 6px;">▶️ Đang đấu…</div><button class="court-done-btn" data-court="' + i + '">✓ Kết thúc trận</button>'
+          : '<button class="court-start-btn" data-court="' + i + '" style="width:100%; background:#E0407F; color:#fff; border:none; border-radius:12px; padding:12px; font-size:15px; font-weight:800; margin-top:6px; cursor:pointer;">▶️ Quyết định vào sân</button>') +
         manualCourtHtml(i) +
       '</div>';
     }).join("");
@@ -2114,6 +2117,12 @@
     box.innerHTML = html;
     box.classList.toggle("picking", !!pickSel);
     updateQueueDot();
+    box.querySelectorAll(".court-start-btn").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        manualStarted[parseInt(btn.dataset.court, 10)] = true; pickSel = null;
+        renderCourtsResult(currentCourts); toast("Sân " + (parseInt(btn.dataset.court, 10) + 1) + " vào đấu — xong trận thì bấm Kết thúc trận");
+      });
+    });
     box.querySelectorAll(".court-done-btn").forEach(function(btn){
       btn.addEventListener("click", function(){
         manualApply(parseInt(btn.dataset.court, 10));
@@ -4276,7 +4285,7 @@
     var picked = !!(pickSel && pickSel.kind === "person" && pickSel.id === p.id);
     var w = waitOf(p.id);
     var cls = isOverdue(p.id) ? "bad" : isNearOverdue(p.id) ? "warn" : "";
-    return '<button type="button" class="mc-chip queue-chip pickable ' + cls + (picked ? " picked" : "") + '" data-pick-person="' + escapeHtml(p.id) + '">' + escapeHtml(p.name) + (label || (" · chờ " + w + (isOverdue(p.id) ? " 🔴" : ""))) + '</button>';
+    return '<button type="button" class="mc-chip queue-chip pickable ' + cls + (picked ? " picked" : "") + '" data-pick-person="' + escapeHtml(p.id) + '">' + escapeHtml(p.name) + ' <b style="opacity:.85">(lv ' + p.levelLabel + (p.genderLabel === "Nữ" ? ", Nữ" : "") + ')</b>' + (label || (" · chờ " + w + (isOverdue(p.id) ? " 🔴" : ""))) + '</button>';
   }
 
   function manualCourtHtml(ci){
@@ -4471,7 +4480,7 @@
     var P = ids.map(function(id){ return manualPlayer(ci, id); });
     var outgoing = ct.sideA.concat(ct.sideB);
     var recycled = P.filter(function(p){ return outgoing.some(function(o){ return o.id === p.id; }); });
-    delete manualDraft[ci]; delete manualLock[ci]; delete manualEdited[ci]; pickSel = null;
+    delete manualDraft[ci]; delete manualLock[ci]; delete manualEdited[ci]; delete manualStarted[ci]; pickSel = null;
     rotateCourt(ci, {sideA: P.slice(0, half), sideB: P.slice(half), incoming: P, recycled: recycled, outgoing: outgoing});
   }
 
@@ -4800,7 +4809,7 @@
     if(name === "tubes") return tubes;
     if(name === "qr"){ try{ return localStorage.getItem(STORE_QR) || null; }catch(e){ return null; } }
     if(name === "settings") return {courtFee: courtFee.value, shuttlePrice: shuttlePrice.value, shuttleCount: shuttleCount.value};
-    if(name === "live") return {attendance: attendance, currentCourts: currentCourts, sitOutHistory: sitOutHistory, waitStreak: waitStreak, manualDraft: manualDraft, manualLock: manualLock, manualEdited: manualEdited,
+    if(name === "live") return {attendance: attendance, currentCourts: currentCourts, sitOutHistory: sitOutHistory, waitStreak: waitStreak, manualDraft: manualDraft, manualLock: manualLock, manualEdited: manualEdited, manualStarted: manualStarted,
       partnerHistory: partnerHistory, opponentHistory: opponentHistory, currentCourtSize: currentCourtSize};
     return null;
   }
@@ -4823,7 +4832,7 @@
       currentCourts = value.currentCourts || null;
       sitOutHistory = value.sitOutHistory || {};
       waitStreak = value.waitStreak || {};
-      manualDraft = value.manualDraft || {}; manualLock = value.manualLock || {}; manualEdited = value.manualEdited || {};
+      manualDraft = value.manualDraft || {}; manualLock = value.manualLock || {}; manualEdited = value.manualEdited || {}; manualStarted = value.manualStarted || {};
       partnerHistory = value.partnerHistory || {};
       opponentHistory = value.opponentHistory || {};
       currentCourtSize = value.currentCourtSize || 4;
