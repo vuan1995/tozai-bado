@@ -1955,6 +1955,21 @@
   //   lần đổi lượt tiếp theo họ được gọi vào sân bình thường.
   // - Nếu họ VỪA hết đủ điều kiện (bỏ tick, nghỉ giải lao, hoặc ra về) mà đang có mặt trong
   //   currentCourts → thay ngay ra khỏi sân (nếu đang đứng sân) và loại khỏi hàng chờ.
+  // Đổi trình độ/giới tính ở tab Người chơi → cập nhật ngay bản sao trong sân đang chia (tên, lv, điểm cân kèo).
+  function refreshPlayerInCourts(id){
+    if(!currentCourts) return;
+    var pl = players.find(function(x){ return x.id === id; });
+    if(!pl) return;
+    var label = (typeof pl.level === "string" && LEVELS.indexOf(pl.level) !== -1) ? pl.level : DEFAULT_LEVEL;
+    var gender = genderOf(pl), sc = playerScore(label, gender), hit = false;
+    var fix = function(q){ if(q && q.id === id){ q.levelLabel = label; q.genderLabel = gender; q.score = sc; hit = true; } };
+    currentCourts.courts.forEach(function(c){ c.sideA.forEach(fix); c.sideB.forEach(fix); });
+    currentCourts.sitOut.forEach(fix);
+    if(!hit) return;
+    recomputeCourtSums(currentCourts);
+    renderCourtsResult(currentCourts);
+  }
+
   function syncPlayerWithCourts(id){
     if(!currentCourts) return;
     var playable = isPlayablePerson({id: id});
@@ -3511,6 +3526,7 @@
         if(!p) return;
         p.gender = sel.value;
         save(STORE_PLAYERS, players);
+        refreshPlayerInCourts(id);
       });
     });
     list.querySelectorAll(".edit-name-btn").forEach(function(btn){
@@ -3535,6 +3551,7 @@
         p.level = sel.value;
         save(STORE_PLAYERS, players);
         renderLevelBoard();
+        refreshPlayerInCourts(id);
       });
     });
   }
