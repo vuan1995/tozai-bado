@@ -129,7 +129,18 @@
   .court-side{font-size:13.5px; padding:4px 0;}
   .mc-now{font-size:12.5px; color:var(--ink-soft); margin:2px 0 10px; line-height:1.5;}
   .mc-label{font-size:12.5px; font-weight:800; color:var(--ink); margin:8px 0 4px;}
-  .mc-select{width:100%; margin-bottom:6px;}
+  .mc-select{width:100%; margin:0 0 6px; border:1.5px solid var(--border); border-radius:8px; padding:8px 10px; font-size:14px; background:#fff; color:var(--ink); max-width:100%;}
+  .mc-details{margin-top:10px; border:1.5px dashed var(--border); border-radius:10px; padding:8px 10px; background:#fff;}
+  .mc-details > summary{cursor:pointer; font-weight:800; font-size:13.5px; color:var(--court-deep, #C0306F); list-style:none;}
+  .mc-details > summary::-webkit-details-marker{display:none;}
+  .queue-card{background:#fff; border:1.5px solid var(--border); border-radius:12px; padding:12px; margin:6px 0 12px;}
+  .queue-card.alert{border-color:var(--bad); background:#FFF5F6;}
+  .queue-card h3{margin:0 0 6px; font-size:15px;}
+  .queue-banner{background:var(--bad); color:#fff; font-weight:800; font-size:13px; border-radius:9px; padding:7px 10px; margin-bottom:8px; line-height:1.4;}
+  .queue-chip.bad{background:var(--bad); color:#fff; animation:qpulse 1.3s ease-in-out infinite;}
+  @keyframes qpulse{0%,100%{box-shadow:0 0 0 0 rgba(198,47,63,.45);}50%{box-shadow:0 0 0 6px rgba(198,47,63,0);}}
+  .nav-dot{position:absolute; top:3px; right:calc(50% - 22px); width:10px; height:10px; border-radius:50%; background:var(--bad); border:2px solid #fff;}
+  nav button{position:relative;}
   .mc-chips{display:flex; flex-wrap:wrap; gap:6px; margin:10px 0;}
   .mc-chip{font-size:12px; font-weight:700; padding:5px 10px; border-radius:999px; background:#E7F6EE; color:var(--good); line-height:1.3;}
   .mc-chip.warn{background:#FFF1E0; color:#B25A00;}
@@ -472,7 +483,6 @@
     <button data-view="today" class="active"><span class="ni">📋</span>Hôm nay</button>
     <button data-view="events"><span class="ni">🗓️</span>Lịch</button>
     <button data-view="courts"><span class="ni">🏸</span>Chia sân</button>
-    <button data-view="manual"><span class="ni">✋</span>Xếp tay</button>
     <button data-view="players"><span class="ni">👥</span>Người chơi</button>
     <button data-view="tubes"><span class="ni">📦</span>Quản lý cầu</button>
     <button data-view="history"><span class="ni">🕒</span>Lịch sử</button>
@@ -788,6 +798,18 @@
           <div id="levelRangeRows"></div>
           <button class="primary" id="levelRangeApplyBtn" style="width:100%; margin-top:6px;">Xếp theo khung đã chọn</button>
         </div>
+        <div style="display:flex; gap:8px; align-items:center; margin-bottom:6px;">
+          <button class="ghost" id="toughSplitBtn" style="flex:1;">🔥 Kèo căng (từ level 4 trở lên)</button>
+          <input type="number" id="toughCourtsInput" inputmode="numeric" min="1" value="1" aria-label="Số sân kèo căng" style="flex:0 0 64px; width:64px;">
+          <span style="font-size:12px; color:var(--ink-soft);">sân</span>
+        </div>
+        <p class="tab-hint" style="margin:0 0 12px;">Sân kèo căng chỉ gồm người từ level 4 trở lên (1+ → 4-), ghép người sát trình nhau và cân kèo chặt. Các sân còn lại chơi bình thường.</p>
+        <div class="row" style="margin-bottom:10px; align-items:flex-end;">
+          <div>
+            <label for="waitLimitInput">Chờ quá bao nhiêu trận thì nổi đỏ + bắt buộc vào sân? (0 = tắt)</label>
+            <input type="number" id="waitLimitInput" inputmode="numeric" min="0" max="20">
+          </div>
+        </div>
         <div id="courtsResult"></div>
       </div>
 
@@ -799,22 +821,6 @@
           "⚥ Hỗn Hợp" tự chọn 2 Nam + 2 Nữ mỗi sân, ghép mỗi bên 1 Nam + 1 Nữ và cân người mạnh với người yếu hơn để 2 bên đều sức (luôn dùng 4 người/sân, không phụ thuộc "Số người/sân" đang chọn). "♂ Đôi Nam" và "♀ Đôi Nữ" chỉ xếp sân trong nội bộ từng giới, theo đúng số người/sân đang chọn ở trên. Cùng trình độ, Nam luôn được tính mạnh hơn Nữ một chút khi cân kèo.
         </p>
       </div>
-    </section>
-
-    <!-- XẾP TAY -->
-    <section class="view" id="view-manual">
-      <div class="card">
-        <h2>✋ Xếp tay</h2>
-        <p class="tab-hint">Bạn tự chọn 4 người cho trận tiếp theo của từng sân. App chỉ gợi ý sẵn và cảnh báo: cặp đã chung đội, lệch điểm, người chờ lâu. Bấm <b>Xong trận — vào trận này</b> là đổi lượt luôn.</p>
-        <div class="row" style="margin-bottom:0; align-items:flex-end;">
-          <div>
-            <label for="waitLimitInput">Chờ quá bao nhiêu trận thì bắt buộc vào sân? (0 = tắt)</label>
-            <input type="number" id="waitLimitInput" inputmode="numeric" min="0" max="20">
-          </div>
-        </div>
-        <p class="tab-hint" style="margin:8px 0 0;">Luật này áp dụng cả khi app tự đổi lượt ở tab Chia sân. "Trận chờ" = số trận đã kết thúc (ở bất kỳ sân nào) trong lúc người đó ngồi chờ.</p>
-      </div>
-      <div id="manualBody"></div>
     </section>
 
     <!-- PLAYERS -->
@@ -961,7 +967,6 @@
       if(btn.dataset.view === "players") renderPlayerManage();
       if(btn.dataset.view === "tubes") renderTubes();
       if(btn.dataset.view === "today") renderAttendance();
-      if(btn.dataset.view === "manual" && typeof manualRender === "function") manualRender();
       if(btn.dataset.view === "courts" && typeof updateCourtsHint === "function") updateCourtsHint();
     });
   });
@@ -1233,11 +1238,12 @@
   // Vào sân là về 0. Dùng cho luật "chờ quá N trận thì bắt buộc vào sân kế tiếp" và hiện số trận chờ ở tab Xếp tay.
   var waitStreak = {};
   var manualDraft = {}; // Xếp tay: chỉ số sân -> [id,...] (nửa đầu = đội A, nửa sau = đội B)
-  var WAIT_LIMIT_KEY = "bmt_wait_limit_v1";
-  var waitLimit = 3; // 0 = tắt luật
+  var WAIT_LIMIT_KEY = "bmt_wait_limit_v2";
+  var waitLimit = 2; // chờ QUÁ N trận (tức > N) thì nổi đỏ + bắt buộc vào sân kế tiếp; 0 = tắt
   try{ var wlSaved = parseInt(localStorage.getItem(WAIT_LIMIT_KEY), 10); if(!isNaN(wlSaved) && wlSaved >= 0 && wlSaved <= 20) waitLimit = wlSaved; }catch(e){}
   function waitOf(id){ return waitStreak[id] || 0; }
-  function isOverdue(id){ return waitLimit > 0 && waitOf(id) >= waitLimit; }
+  function isOverdue(id){ return waitLimit > 0 && waitOf(id) > waitLimit; }
+  function isNearOverdue(id){ return waitLimit > 0 && waitOf(id) === waitLimit; }
 
   // ---------- TRÁNH LẶP CẶP ĐỒNG ĐỘI ----------
   // partnerHistory: "idA|idB" -> số trận ĐÃ ĐÁNH XONG mà 2 người này đứng chung 1 bên (cặp đồng đội).
@@ -1289,13 +1295,17 @@
   // với lúc bấm đổi lượt thật.
   function opponentRepeatCount(a, b){ return opponentHistory[pairKey(a.id, b.id)] || 0; }
 
+  // Sân "kèo căng": chấm điểm chặt hơn — 2 bên phải thật sát sức nhau, 4 người trong sân sát trình nhau.
+  var toughCtx = false;
+  var TOUGH_BAL_OK = 0.5, TOUGH_DIFF_WEIGHT = 3, TOUGH_OVER_WEIGHT = 12, TOUGH_SPREAD_WEIGHT = 1.2;
   function sidesCost(A, B, avoid){
     var rep = pairRepeatCount(A[0], A[1], avoid) + pairRepeatCount(B[0], B[1], avoid);
     var opp = 0;
     for(var i = 0; i < A.length; i++) for(var j = 0; j < B.length; j++) opp += opponentRepeatCount(A[i], B[j]);
     var sumA = A[0].score + A[1].score, sumB = B[0].score + B[1].score;
     var diff = Math.abs(sumA - sumB);
-    return rep * PAIR_REPEAT_WEIGHT + opp * OPP_REPEAT_WEIGHT + diff * DIFF_WEIGHT + Math.max(0, diff - BAL_OK) * OVER_WEIGHT;
+    var balOk = toughCtx ? TOUGH_BAL_OK : BAL_OK, dw = toughCtx ? TOUGH_DIFF_WEIGHT : DIFF_WEIGHT, ow = toughCtx ? TOUGH_OVER_WEIGHT : OVER_WEIGHT;
+    return rep * PAIR_REPEAT_WEIGHT + opp * OPP_REPEAT_WEIGHT + diff * dw + Math.max(0, diff - balOk) * ow;
   }
 
   // Trả về cách chia tốt nhất {A, B, cost}. `cost` dùng để so sánh các nhóm 4 người với nhau.
@@ -1340,12 +1350,12 @@
     var base;
     if(size === 2){
       var diff = Math.abs(grp[0].score - grp[1].score);
-      base = diff * DIFF_WEIGHT + Math.max(0, diff - BAL_OK) * OVER_WEIGHT + opponentRepeatCount(grp[0], grp[1]) * OPP_REPEAT_WEIGHT;
+      base = diff * (toughCtx ? TOUGH_DIFF_WEIGHT : DIFF_WEIGHT) + Math.max(0, diff - (toughCtx ? TOUGH_BAL_OK : BAL_OK)) * (toughCtx ? TOUGH_OVER_WEIGHT : OVER_WEIGHT) + opponentRepeatCount(grp[0], grp[1]) * OPP_REPEAT_WEIGHT;
     } else {
       var best = pickBestSides(grp, mixed, avoid);
       base = best ? best.cost : Infinity;
     }
-    return base + spread * SPREAD_WEIGHT + waitPenalty * WAIT_WEIGHT;
+    return base + spread * (toughCtx ? TOUGH_SPREAD_WEIGHT : SPREAD_WEIGHT) + waitPenalty * WAIT_WEIGHT;
   }
 
   // Người chờ quá `waitLimit` trận (isOverdue) BẮT BUỘC được vào sân này, ai chờ lâu hơn thì vào trước.
@@ -1411,8 +1421,9 @@
     var four = ct.sideA.concat(ct.sideB);
     if(four.some(function(p){ return !p; })) return;
     var mixed = ct.mode === "mixed" || (ct.mode === "levelrange" && ct.genderSub === "mixed");
-    var best = pickBestSides(four, mixed, avoid);
-    if(best){ ct.sideA = best.A; ct.sideB = best.B; }
+    var prevTough = toughCtx; toughCtx = !!ct.tough;
+    try { var best = pickBestSides(four, mixed, avoid); if(best){ ct.sideA = best.A; ct.sideB = best.B; } }
+    finally { toughCtx = prevTough; }
   }
 
   // Ghi nhận 1 trận vừa đánh xong: các cặp đồng đội trong trận đó coi như đã đánh chung 1 lần.
@@ -1602,11 +1613,16 @@
   // Decide who plays a court's NEXT match, without mutating anything.
   // Used both to render a live preview and by rotateCourt to actually apply it.
   function planNextMatch(courtIndex){
-    var plan = planNextMatchRaw(courtIndex);
     var ctP = currentCourts.courts[courtIndex];
+    toughCtx = !!(ctP && ctP.tough);
+    try { return planNextMatchInner(courtIndex, ctP); }
+    finally { toughCtx = false; }
+  }
+  function planNextMatchInner(courtIndex, ctP){
+    var plan = planNextMatchRaw(courtIndex);
     if(plan && plan.incoming && plan.incoming.length === 4 && plan.sideA && plan.sideB &&
        plan.sideA.length === 2 && plan.sideB.length === 2){
-      var tmp = {mode: ctP.mode, genderSub: ctP.genderSub, sideA: plan.sideA, sideB: plan.sideB};
+      var tmp = {mode: ctP.mode, genderSub: ctP.genderSub, tough: ctP.tough, sideA: plan.sideA, sideB: plan.sideB};
       optimizeCourtSides(tmp, buildPairAvoid());
       plan.sideA = tmp.sideA; plan.sideB = tmp.sideB;
     }
@@ -2061,7 +2077,7 @@
       var gendersubRowHtml = "";
       if(ct.mode === "levelrange"){
         var genderNote = ct.genderSub === "male" ? ", Đôi Nam" : ct.genderSub === "female" ? ", Đôi Nữ" : ct.genderSub === "mixed" ? ", Hỗn Hợp" : "";
-        modeNoteHtml = '<span style="font-size:11px; color:var(--ink-soft); font-weight:400;"> (lv ' + LEVELS[ct.levelMin] + '–' + LEVELS[ct.levelMax] + genderNote + ')</span>';
+        modeNoteHtml = '<span style="font-size:11px; color:var(--ink-soft); font-weight:400;"> (lv ' + LEVELS[ct.levelMin] + '–' + LEVELS[ct.levelMax] + genderNote + ')</span>' + (ct.tough ? ' <span class="mc-chip bad" style="padding:2px 8px;">🔥 Kèo căng</span>' : "");
         // Đổi tạm thời nội dung (Không giới hạn/Đôi Nam/Đôi Nữ/Hỗn Hợp) của riêng sân này, giữ
         // nguyên khung trình độ đã xếp — không cần quay lại panel "Xếp theo trình độ riêng từng
         // sân" và áp dụng lại cho tất cả các sân.
@@ -2083,14 +2099,16 @@
         '<div class="court-side">' + selB + '</div>' +
         '<button class="court-done-btn" data-court="' + i + '">✓ Đã xong lượt — đổi người</button>' +
         nextPreviewHtml +
+        manualCourtHtml(i) +
       '</div>';
     }).join("");
-    if(data.sitOut.length){
+    html = queueCardHtml(data) + html;
+    if(false){
       html += '<div class="sitout-note"><b>Hàng chờ (' + data.sitOut.length + ' người, xếp theo thứ tự vào sân):</b><br>' +
         data.sitOut.map(function(p, idx){ var w = waitOf(p.id); return (idx + 1) + ". " + escapeHtml(p.name) + (w > 0 ? ' <span style="color:' + (isOverdue(p.id) ? 'var(--bad);font-weight:700' : 'var(--ink-soft)') + ';">(chờ ' + w + ')</span>' : ""); }).join(" · ") + '</div>';
     }
     box.innerHTML = html;
-    if(typeof manualRender === "function") manualRender();
+    updateQueueDot();
     box.querySelectorAll(".slot-select").forEach(function(sel){
       sel.addEventListener("change", function(){
         var loc = {court: parseInt(sel.dataset.court, 10), side: sel.dataset.side, index: parseInt(sel.dataset.idx, 10)};
@@ -2491,7 +2509,7 @@
         var sideA, sideB;
         if(size === 2){ sideA = [sorted[0]]; sideB = [sorted[1]]; }
         else { sideA = [sorted[0], sorted[3]]; sideB = [sorted[1], sorted[2]]; }
-        courts.push({sideA: sideA, sideB: sideB, matchCount: 1, mode: "levelrange", levelMin: range.lo, levelMax: range.hi, genderSub: genderSub});
+        courts.push({sideA: sideA, sideB: sideB, matchCount: 1, mode: "levelrange", levelMin: range.lo, levelMax: range.hi, genderSub: genderSub, tough: !!range.tough});
       } else if(genderSub === "mixed"){
         var namC = shufflePick(inLevelRange.filter(function(p){ return p.genderLabel === "Nam"; }));
         var nuC = shufflePick(inLevelRange.filter(function(p){ return p.genderLabel === "Nữ"; }));
@@ -2509,7 +2527,7 @@
         var sideAm, sideBm;
         if(size === 2){ sideAm = [ns[0]]; sideBm = [us[0]]; }
         else { sideAm = [ns[0], us[1]]; sideBm = [ns[1], us[0]]; }
-        courts.push({sideA: sideAm, sideB: sideBm, matchCount: 1, mode: "levelrange", levelMin: range.lo, levelMax: range.hi, genderSub: genderSub});
+        courts.push({sideA: sideAm, sideB: sideBm, matchCount: 1, mode: "levelrange", levelMin: range.lo, levelMax: range.hi, genderSub: genderSub, tough: !!range.tough});
       } else {
         var candidates2 = shufflePick(inLevelRange);
         var chosen2 = candidates2.slice(0, size);
@@ -2523,7 +2541,7 @@
         var sideA2, sideB2;
         if(size === 2){ sideA2 = [sorted2[0]]; sideB2 = [sorted2[1]]; }
         else { sideA2 = [sorted2[0], sorted2[3]]; sideB2 = [sorted2[1], sorted2[2]]; }
-        courts.push({sideA: sideA2, sideB: sideB2, matchCount: 1, mode: "levelrange", levelMin: range.lo, levelMax: range.hi, genderSub: null});
+        courts.push({sideA: sideA2, sideB: sideB2, matchCount: 1, mode: "levelrange", levelMin: range.lo, levelMax: range.hi, genderSub: null, tough: !!range.tough});
       }
     });
 
@@ -3227,7 +3245,7 @@
       if(rBtn) rBtn.style.display = "none";
       updateCourtsHint();
       renderAttendance();
-      manualRender();
+      updateQueueDot();
       toast("Đã kết thúc buổi chơi hôm nay — sẵn sàng cho buổi mới");
     }, "Chạm lần nữa để xác nhận kết thúc");
   });
@@ -4200,69 +4218,87 @@
     }).join("");
   }
 
-  function manualRender(){
-    var body = document.getElementById("manualBody");
-    if(!body) return;
-    var inp = document.getElementById("waitLimitInput");
-    if(inp && document.activeElement !== inp) inp.value = waitLimit;
-    if(!currentCourts || !currentCourts.courts || currentCourts.courts.length === 0){
-      body.innerHTML = '<div class="card"><p class="tab-hint" style="margin:0 0 10px;">Chưa có sân nào. Hãy điểm danh người chơi, vào tab <b>Chia sân</b> và bấm <b>Chia sân tự động</b> trước, rồi quay lại đây để xếp tay các trận tiếp theo.</p><button type="button" class="primary" id="manualGoCourts">Tới tab Chia sân</button></div>';
-      var g = document.getElementById("manualGoCourts");
-      if(g) g.addEventListener("click", function(){ document.querySelector('nav button[data-view="courts"]').click(); });
-      return;
-    }
-    // bỏ nháp của sân không còn tồn tại
-    Object.keys(manualDraft).forEach(function(k){ if(!currentCourts.courts[parseInt(k, 10)]) delete manualDraft[k]; });
+  var manualOpen = {}; // ci -> khối "Xếp tay" của sân đang mở
+
+  // Khối "✋ Xếp tay trận tiếp theo" nằm ngay trong thẻ từng sân ở tab Chia sân.
+  function manualCourtHtml(ci){
     var half = manualSideLen();
-    var html = currentCourts.courts.map(function(ct, ci){
-      var ids = manualGetDraft(ci);
-      var selHtml = function(from, to){
-        var out = "";
-        for(var k = from; k < to; k++){
-          out += '<select class="slot-select mc-select" data-ci="' + ci + '" data-slot="' + k + '">' + manualOptionsHtml(ci, ids[k]) + '</select>';
-        }
-        return out;
-      };
-      var nowTxt = ct.sideA.map(function(p){ return escapeHtml(p.name); }).join(", ") + " vs " + ct.sideB.map(function(p){ return escapeHtml(p.name); }).join(", ");
-      return '<div class="court-block">' +
-        '<div class="court-title"><div class="court-title-left"><span>Sân ' + (ci + 1) + '</span><span style="font-size:11px; color:var(--ink-soft); font-weight:400;">' + escapeHtml(manualCourtNote(ct)) + '</span><span class="match-count">Trận ' + (ct.matchCount || 1) + '</span></div></div>' +
-        '<div class="mc-now">Đang đánh: <b>' + nowTxt + '</b></div>' +
-        '<div class="mc-label">Trận tiếp theo — bạn xếp:</div>' +
-        '<div class="court-side"><b>Đội A</b>' + selHtml(0, half) + '</div>' +
-        '<div class="court-vs">vs</div>' +
-        '<div class="court-side"><b>Đội B</b>' + selHtml(half, half * 2) + '</div>' +
-        manualInfoChips(ci, ids) +
-        '<div class="mc-btns"><button type="button" class="ghost" data-mc-auto="' + ci + '">🔄 Gợi ý tự động</button>' +
-        '<button type="button" class="primary" data-mc-apply="' + ci + '">✓ Xong trận — vào trận này</button></div>' +
-      '</div>';
-    }).join("");
-    var waiting = currentCourts.sitOut.filter(isPlayablePerson);
-    html += '<div class="card"><h2>Hàng chờ (' + waiting.length + ' người)</h2>' + (waiting.length
-      ? '<div class="mc-queue">' + waiting.map(function(p, i){
-          var w = waitOf(p.id);
-          return '<span class="mc-chip ' + (isOverdue(p.id) ? "bad" : w >= 2 ? "warn" : "") + '">' + (i + 1) + ". " + escapeHtml(p.name) + " · chờ " + w + (isOverdue(p.id) ? " ⏳" : "") + '</span>';
-        }).join("") + '</div>'
-      : '<p class="tab-hint" style="margin:0;">Không có ai đang chờ — mọi người đều đang ở sân.</p>') + '</div>';
-    body.innerHTML = html;
+    var ids = manualGetDraft(ci);
+    var selHtml = function(from, to){
+      var out = "";
+      for(var k = from; k < to; k++){
+        out += '<select class="mc-select" data-ci="' + ci + '" data-slot="' + k + '">' + manualOptionsHtml(ci, ids[k]) + '</select>';
+      }
+      return out;
+    };
+    return '<details class="mc-details" data-ci="' + ci + '"' + (manualOpen[ci] ? " open" : "") + '>' +
+      '<summary>✋ Xếp tay trận tiếp theo</summary>' +
+      '<div class="mc-label">Bạn tự chọn người cho trận tiếp theo:</div>' +
+      '<div class="court-side"><b>Đội A</b>' + selHtml(0, half) + '</div>' +
+      '<div class="court-vs">vs</div>' +
+      '<div class="court-side"><b>Đội B</b>' + selHtml(half, half * 2) + '</div>' +
+      manualInfoChips(ci, ids) +
+      '<div class="mc-btns"><button type="button" class="ghost" data-mc-auto="' + ci + '">🔄 Gợi ý tự động</button>' +
+      '<button type="button" class="primary" data-mc-apply="' + ci + '">✓ Xong trận — vào trận này</button></div>' +
+    '</details>';
   }
 
-  document.getElementById("manualBody").addEventListener("change", function(e){
-    var sel = e.target.closest("select.mc-select"); if(!sel || !currentCourts) return;
-    var ci = parseInt(sel.dataset.ci, 10), slot = parseInt(sel.dataset.slot, 10);
-    var ids = manualGetDraft(ci).slice();
-    var at = ids.indexOf(sel.value);
-    if(at !== -1 && at !== slot){ var t = ids[slot]; ids[slot] = ids[at]; ids[at] = t; } // chọn người đã có trong trận này → hoán đổi vị trí
-    else ids[slot] = sel.value;
-    manualDraft[ci] = ids;
-    manualRender();
-  });
-  document.getElementById("manualBody").addEventListener("click", function(e){
-    if(!currentCourts) return;
-    var au = e.target.closest("[data-mc-auto]");
-    if(au){ var c1 = parseInt(au.getAttribute("data-mc-auto"), 10); manualDraft[c1] = manualAutoIds(c1); manualRender(); toast("Đã đặt lại theo gợi ý của app"); return; }
-    var ap = e.target.closest("[data-mc-apply]");
-    if(ap){ manualApply(parseInt(ap.getAttribute("data-mc-apply"), 10)); }
-  });
+  // Khung "Hàng chờ": thứ tự vào sân + số trận chờ. Ai chờ quá waitLimit trận thì nổi đỏ.
+  function queueCardHtml(data){
+    var waiting = data.sitOut.filter(isPlayablePerson);
+    var over = waiting.filter(function(p){ return isOverdue(p.id); });
+    var html = '<div class="queue-card' + (over.length ? " alert" : "") + '"><h3>⏳ Hàng chờ (' + waiting.length + ' người)</h3>';
+    if(over.length){
+      html += '<div class="queue-banner">🔴 ' + over.map(function(p){ return escapeHtml(p.name) + " (chờ " + waitOf(p.id) + " trận)"; }).join(", ") + ' — chờ quá ' + waitLimit + ' trận, sẽ được xếp vào sân kế tiếp</div>';
+    }
+    if(!waiting.length){
+      html += '<p class="tab-hint" style="margin:0;">Không có ai đang chờ — mọi người đều đang ở sân.</p>';
+    } else {
+      html += '<div class="mc-queue">' + waiting.map(function(p, i){
+        var w = waitOf(p.id);
+        var cls = isOverdue(p.id) ? "bad" : isNearOverdue(p.id) ? "warn" : "";
+        return '<span class="mc-chip queue-chip ' + cls + '">' + (i + 1) + ". " + escapeHtml(p.name) + " · chờ " + w + (isOverdue(p.id) ? " 🔴" : "") + '</span>';
+      }).join("") + '</div><p class="tab-hint" style="margin:8px 0 0;">Thứ tự từ trái sang phải, từ trên xuống: người đầu hàng vào sân kế tiếp. "Chờ N" = số trận đã kết thúc trong lúc người đó ngồi chờ.</p>';
+    }
+    return html + '</div>';
+  }
+
+  function updateQueueDot(){
+    var btn = document.querySelector('nav button[data-view="courts"]');
+    if(!btn) return;
+    var any = !!(currentCourts && currentCourts.sitOut.some(function(p){ return isPlayablePerson(p) && isOverdue(p.id); }));
+    var dot = btn.querySelector(".nav-dot");
+    if(any && !dot){ dot = document.createElement("span"); dot.className = "nav-dot"; btn.appendChild(dot); }
+    if(!any && dot) dot.remove();
+  }
+
+  function manualRender(){ if(currentCourts && currentCourts.courts.length) renderCourtsResult(currentCourts); else updateQueueDot(); }
+
+  (function(){
+    var box = document.getElementById("courtsResult");
+    box.addEventListener("toggle", function(e){
+      var d = e.target; if(!d || !d.classList || !d.classList.contains("mc-details")) return;
+      manualOpen[d.getAttribute("data-ci")] = d.open;
+    }, true);
+    box.addEventListener("change", function(e){
+      var sel = e.target.closest("select.mc-select"); if(!sel || !currentCourts) return;
+      var ci = parseInt(sel.dataset.ci, 10), slot = parseInt(sel.dataset.slot, 10);
+      var ids = manualGetDraft(ci).slice();
+      var at = ids.indexOf(sel.value);
+      if(at !== -1 && at !== slot){ var t = ids[slot]; ids[slot] = ids[at]; ids[at] = t; } // chọn người đã có trong trận này → hoán đổi vị trí
+      else ids[slot] = sel.value;
+      manualDraft[ci] = ids; manualOpen[ci] = true;
+      renderCourtsResult(currentCourts);
+    });
+    box.addEventListener("click", function(e){
+      if(!currentCourts) return;
+      var au = e.target.closest("[data-mc-auto]");
+      if(au){ var c1 = parseInt(au.getAttribute("data-mc-auto"), 10); manualDraft[c1] = manualAutoIds(c1); manualOpen[c1] = true; renderCourtsResult(currentCourts); toast("Đã đặt lại theo gợi ý của app"); return; }
+      var ap = e.target.closest("[data-mc-apply]");
+      if(ap){ manualApply(parseInt(ap.getAttribute("data-mc-apply"), 10)); }
+    });
+  })();
+
   function manualApply(ci){
     var ct = currentCourts.courts[ci];
     var ids = manualGetDraft(ci), half = manualSideLen();
@@ -4273,15 +4309,35 @@
     delete manualDraft[ci];
     rotateCourt(ci, {sideA: P.slice(0, half), sideB: P.slice(half), incoming: P, recycled: recycled, outgoing: outgoing});
   }
+  document.getElementById("waitLimitInput").value = waitLimit;
   document.getElementById("waitLimitInput").addEventListener("change", function(){
     var v = parseInt(this.value, 10);
     if(isNaN(v) || v < 0) v = 0; if(v > 20) v = 20;
     waitLimit = v; this.value = v;
     try{ localStorage.setItem(WAIT_LIMIT_KEY, String(v)); }catch(e){}
-    toast(v ? "Ai chờ quá " + v + " trận sẽ bắt buộc vào sân kế tiếp" : "Đã tắt luật chờ quá hạn");
+    toast(v ? "Ai chờ quá " + v + " trận sẽ nổi đỏ và được xếp vào sân kế tiếp" : "Đã tắt luật chờ quá hạn");
     manualDraft = {}; manualRender();
   });
-  manualRender();
+
+  // ---------- KÈO CĂNG ----------
+  // Sân kèo căng = sân xếp theo khung trình độ 1+ → 4- (từ level 4 trở lên), chấm điểm cân kèo chặt hơn (cờ tough).
+  var TOUGH_MAX_INDEX = LEVELS.indexOf("4-");
+  document.getElementById("toughSplitBtn").addEventListener("click", function(){
+    var size = parseInt(document.getElementById("courtSizeSelect").value, 10);
+    var available = availableForCourt().length;
+    if(available < size){ toast("Cần ít nhất " + size + " người sẵn sàng (không tính người đang nghỉ giải lao)"); return; }
+    var strong = availableForCourt().filter(function(p){ var li = LEVELS.indexOf(typeof p.level === "string" && LEVELS.indexOf(p.level) !== -1 ? p.level : DEFAULT_LEVEL); return li <= TOUGH_MAX_INDEX; }).length;
+    if(strong < size){ toast("Chỉ có " + strong + " người từ level 4 trở lên có mặt — chưa đủ " + size + " người cho 1 sân kèo căng"); return; }
+    var totalWanted = parseIntSafe(document.getElementById("numCourtsInput").value) || Math.floor(available / size);
+    var k = Math.max(1, parseIntSafe(document.getElementById("toughCourtsInput").value) || 1);
+    k = Math.min(k, Math.floor(strong / size), totalWanted);
+    if(k < 1) k = 1;
+    var ranges = [];
+    for(var i = 0; i < Math.max(totalWanted, k); i++){
+      ranges.push(i < k ? {lo: 0, hi: TOUGH_MAX_INDEX, genderSub: null, tough: true} : {lo: 0, hi: LEVELS.length - 1, genderSub: null});
+    }
+    performLevelRangeSplit(ranges);
+  });
 
   // ---------- TUBES TAB ----------
   function renderTubes(){
@@ -4618,7 +4674,7 @@
       if(box) box.innerHTML = "";
       document.getElementById("reshuffleBtn").style.display = "none";
     }
-    manualRender();
+    updateQueueDot();
     renderAttendance();
     renderPlayerManage();
     renderTubes();
