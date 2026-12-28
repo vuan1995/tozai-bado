@@ -651,6 +651,21 @@
   .court-block.playing .court-state{background:var(--pastel); color:var(--court-deep);}
   .court-done-btn{background:var(--court-deep); color:#fff;} .court-done-btn:active{background:#6E2340;}
   .pick-bar{background:var(--court-deep);}
+
+  /* hoàn tác: nút trên đầu tab + thanh nổi phía trên menu, vừa tầm ngón cái */
+  .courts-bar{display:flex; gap:8px;}
+  .courts-bar button{flex:1 1 0; width:auto; min-width:0; min-height:52px; padding:6px 8px; line-height:1.25; font-size:14.5px;}
+  #undoBtn small{display:block; font-size:12px; font-weight:600; color:var(--ink-soft); margin-top:1px;}
+  #undoBtn.confirming{background:var(--court-deep); border-color:var(--court-deep); color:#fff;}
+  #undoBtn.confirming small{color:#fff;}
+  .undo-snack{position:fixed; left:12px; right:12px; bottom:24px; max-width:496px; margin:0 auto; z-index:39; display:flex; align-items:center; gap:10px;
+    background:#3A2430; color:#fff; border-radius:14px; padding:7px 7px 7px 15px; font-size:14.5px; font-weight:600; box-shadow:0 8px 22px rgba(60,20,40,.3);
+    opacity:0; visibility:hidden; transform:translateY(12px); transition:opacity .18s, transform .18s, visibility .18s;}
+  .undo-snack.show{opacity:1; visibility:visible; transform:none;}
+  .undo-snack span{flex:1; min-width:0;}
+  .undo-snack button{flex:0 0 auto; min-height:44px; padding:8px 14px; border:none; border-radius:10px; background:var(--pastel); color:#4A1029; font-family:inherit; font-size:14.5px; font-weight:800; cursor:pointer;}
+  @media (max-width:759px){ .undo-snack{bottom:calc(76px + env(safe-area-inset-bottom));} }
+  @media (prefers-reduced-motion:reduce){ .undo-snack{transition:none;} }
 </style>
 </head>
 <body>
@@ -941,8 +956,10 @@
     <!-- COURTS -->
     <section class="view" id="view-courts">
       <div class="courts-bar" id="courtsBar">
+        <button class="ghost" id="undoBtn" style="display:none;"></button>
         <button class="ghost" id="reshuffleBtn" style="display:none;">🔀 Chia lại tất cả sân</button>
       </div>
+      <div class="undo-snack" id="undoSnack" role="status"><span></span><button type="button" id="undoSnackBtn">↩️ Hoàn tác</button></div>
       <details class="card setup" id="splitSetup" open>
         <summary><span>⚙️ Cài đặt chia sân</span><small id="setupSummary"></small></summary>
         <div class="row">
@@ -1436,7 +1453,92 @@
     setupOpen(!has);
     if(has && document.getElementById("view-courts").classList.contains("active")) window.scrollTo(0, 0);
   }
-  function resetManualPlan(){ manualDraft = {}; manualLock = {}; manualEdited = {}; manualStarted = {}; pickSel = null; }
+  // ---------- HOÀN TÁC ----------
+  // Mỗi mục: {type:"end"|"start"|"shuffle", ci, match, ...}. Đồng bộ giữa các máy để Admin nào cũng lùi đúng thao tác mới nhất.
+  var undoStack = [], UNDO_MAX = 5, undoArmed = false, undoArmTm = null, undoSnackTm = null;
+  function undoPush(entry){ undoStack.push(entry); while(undoStack.length > UNDO_MAX) undoStack.shift(); }
+  function undoSnapshot(){
+    return JSON.stringify({currentCourts: currentCourts, sitOutHistory: sitOutHistory, waitStreak: waitStreak,
+      manualDraft: manualDraft, manualLock: manualLock, manualEdited: manualEdited, manualStarted: manualStarted});
+  }
+  function undoLabel(e){
+    return e.type === "shuffle" ? "Chia lại sân" : "Sân " + (e.ci + 1) + " · " + (e.type === "end" ? "kết thúc trận " + e.match : "vào sân");
+  }
+  function hideUndoSnack(){ clearTimeout(undoSnackTm); document.getElementById("undoSnack").classList.remove("show"); }
+  function showUndoSnack(msg){
+    var el = document.getElementById("undoSnack");
+    document.getElementById("toast").classList.remove("show");
+    el.querySelector("span").textContent = msg;
+    el.classList.add("show"); el._at = Date.now();
+    clearTimeout(undoSnackTm); undoSnackTm = setTimeout(hideUndoSnack, 8000);
+  }
+  function updateUndoUi(){
+    var btn = document.getElementById("undoBtn"), last = undoStack[undoStack.length - 1];
+    if(!last || !currentCourts){ btn.style.display = "none"; undoArmed = false; hideUndoSnack(); return; }
+    btn.style.display = "";
+    btn.classList.toggle("confirming", undoArmed);
+    btn.innerHTML = undoArmed ? "Chạm lần nữa để lùi<small>" + undoLabel(last) + "</small>" : "↩️ Hoàn tác<small>" + undoLabel(last) + "</small>";
+  }
+  function undoLast(){
+    var e = undoStack.pop();
+    undoArmed = false; clearTimeout(undoArmTm); hideUndoSnack(); pickSel = null;
+    if(!e || !currentCourts){ updateUndoUi(); return; }
+    if(e.type === "start"){
+      delete manualStarted[e.ci];
+      renderCourtsResult(currentCourts);
+      toast("Sân " + (e.ci + 1) + " quay lại trạng thái chờ vào sân");
+      return;
+    }
+    var o = JSON.parse(e.snap), ci = e.ci;
+    var now = {d: manualDraft, l: manualLock, e: manualEdited, s: manualStarted};
+    currentCourts = o.currentCourts; sitOutHistory = o.sitOutHistory; waitStreak = o.waitStreak;
+    manualDraft = o.manualDraft; manualLock = o.manualLock; manualEdited = o.manualEdited; manualStarted = o.manualStarted;
+    if(e.type === "end"){
+      // Trừ lại đúng 1 lượt cho 4 người của trận đó. KHÔNG đụng tới tiền, check-in, nghỉ/về đã bấm sau đó.
+      var ct = currentCourts.courts[ci], back = {};
+      ct.sideA.concat(ct.sideB).forEach(function(p){
+        back[p.id] = 1;
+        if(attendance[p.id]) attendance[p.id].coef = Math.max(0, Math.round(((attendance[p.id].coef || 0) - 1) * 10) / 10);
+      });
+      (manualDraft[ci] || []).forEach(function(id){ back[id] = 1; });
+      var dec = function(h, a, b){ var k = pairKey(a.id, b.id); if(h[k] > 1) h[k]--; else delete h[k]; };
+      ct.sideA.forEach(function(a){ ct.sideB.forEach(function(b){ dec(opponentHistory, a, b); }); });
+      [ct.sideA, ct.sideB].forEach(function(sd){ if(sd.length === 2) dec(partnerHistory, sd[0], sd[1]); });
+      // Đội hình trận sau bạn đã chốt ở các sân KHÁC thì giữ, trừ khi trùng người với sân vừa lùi lại.
+      currentCourts.courts.forEach(function(c, k){
+        if(k === ci) return;
+        [[manualDraft, now.d], [manualLock, now.l], [manualEdited, now.e], [manualStarted, now.s]].forEach(function(pr){
+          if(pr[1][k] === undefined) delete pr[0][k]; else pr[0][k] = pr[1][k];
+        });
+        if((manualDraft[k] || []).some(function(id){ return back[id]; })){ delete manualDraft[k]; delete manualLock[k]; delete manualEdited[k]; }
+      });
+    }
+    // Người mới đến / đã nghỉ, về, đổi trình độ sau thao tác đó: cập nhật lại theo trạng thái hiện tại.
+    var ids = {};
+    currentCourts.courts.forEach(function(c){ c.sideA.concat(c.sideB).forEach(function(p){ ids[p.id] = 1; }); });
+    currentCourts.sitOut.forEach(function(p){ ids[p.id] = 1; });
+    players.forEach(function(p){ ids[p.id] = 1; });
+    Object.keys(ids).forEach(function(id){ refreshPlayerInCourts(id); syncPlayerWithCourts(id); });
+    recomputeCourtSums(currentCourts);
+    renderCourtsResult(currentCourts);
+    renderAttendance();
+    toast(e.type === "end" ? "Sân " + (ci + 1) + " quay lại trận " + e.match + ", đã trừ lượt vừa cộng" : "Đã quay lại đội hình trước khi chia lại");
+  }
+  document.getElementById("undoSnackBtn").addEventListener("click", function(){
+    if(Date.now() - (document.getElementById("undoSnack")._at || 0) < 400) return; // tránh chạm đúp trúng nhầm
+    undoLast();
+  });
+  document.getElementById("undoBtn").addEventListener("click", function(){
+    clearTimeout(undoArmTm);
+    if(undoArmed){ undoLast(); return; }
+    undoArmed = true; updateUndoUi();
+    undoArmTm = setTimeout(function(){ undoArmed = false; updateUndoUi(); }, 3000);
+  });
+  // Nút Vào sân và Kết thúc nằm cùng một chỗ → bỏ qua cú chạm đúp trong 0,7 giây.
+  var courtTapAt = {};
+  function courtTapOk(ci){ var t = Date.now(), ok = t - (courtTapAt[ci] || 0) > 700; if(ok) courtTapAt[ci] = t; return ok; }
+
+  function resetManualPlan(){ undoStack = []; manualDraft = {}; manualLock = {}; manualEdited = {}; manualStarted = {}; pickSel = null; }
   var WAIT_LIMIT_KEY = "bmt_wait_limit_v2";
   var waitLimit = 2; // chờ QUÁ N trận (tức > N) thì nổi đỏ + bắt buộc vào sân kế tiếp; 0 = tắt
   try{ var wlSaved = parseInt(localStorage.getItem(WAIT_LIMIT_KEY), 10); if(!isNaN(wlSaved) && wlSaved >= 0 && wlSaved <= 20) waitLimit = wlSaved; }catch(e){}
@@ -2314,16 +2416,22 @@
     }
     box.innerHTML = html;
     box.classList.toggle("picking", !!pickSel);
+    if(pickSel) hideUndoSnack();
+    updateUndoUi();
     updateQueueDot();
     box.querySelectorAll(".court-start-btn").forEach(function(btn){
       btn.addEventListener("click", function(){
-        manualStarted[parseInt(btn.dataset.court, 10)] = true; pickSel = null;
-        renderCourtsResult(currentCourts); toast("Sân " + (parseInt(btn.dataset.court, 10) + 1) + " vào đấu — xong trận thì bấm Kết thúc trận");
+        var ci = parseInt(btn.dataset.court, 10);
+        if(!courtTapOk(ci)) return;
+        manualStarted[ci] = true; pickSel = null;
+        undoPush({type: "start", ci: ci});
+        renderCourtsResult(currentCourts); showUndoSnack("Sân " + (ci + 1) + " đã vào đấu");
       });
     });
     box.querySelectorAll(".court-done-btn").forEach(function(btn){
       btn.addEventListener("click", function(){
-        manualApply(parseInt(btn.dataset.court, 10));
+        var ci = parseInt(btn.dataset.court, 10);
+        if(courtTapOk(ci)) manualApply(ci);
       });
     });
     box.querySelectorAll(".court-gendersub-select").forEach(function(sel){
@@ -2789,9 +2897,11 @@
   function reshuffleCurrentAssignment(){
     if(!currentCourts || currentCourts.courts.length === 0) return;
     pairAvoidSnapshot = lineupPairKeys(currentCourts.courts);
+    var keep = undoStack.concat([{type: "shuffle", ci: -1, snap: undoSnapshot()}]);
     resetManualPlan();
     try { reshuffleCurrentAssignmentCore(); }
-    finally { pairAvoidSnapshot = null; }
+    finally { pairAvoidSnapshot = null; undoStack = keep.slice(-UNDO_MAX); }
+    updateUndoUi(); showUndoSnack("Đã chia lại tất cả sân");
   }
 
   function reshuffleCurrentAssignmentCore(){
@@ -3457,6 +3567,7 @@
       updateCourtsHint();
       renderAttendance();
       updateQueueDot();
+      updateUndoUi();
       toast("Đã kết thúc buổi chơi hôm nay — sẵn sàng cho buổi mới");
     }, "Chạm lần nữa để xác nhận kết thúc");
   });
@@ -4701,8 +4812,11 @@ if(n === 0){ fresh++; return; }
     var P = ids.map(function(id){ return manualPlayer(ci, id); });
     var outgoing = ct.sideA.concat(ct.sideB);
     var recycled = P.filter(function(p){ return outgoing.some(function(o){ return o.id === p.id; }); });
+    var entry = {type: "end", ci: ci, match: ct.matchCount || 1, snap: undoSnapshot()};
     delete manualDraft[ci]; delete manualLock[ci]; delete manualEdited[ci]; delete manualStarted[ci]; pickSel = null;
+    undoPush(entry);
     rotateCourt(ci, {sideA: P.slice(0, half), sideB: P.slice(half), incoming: P, recycled: recycled, outgoing: outgoing});
+    showUndoSnack("Sân " + (ci + 1) + " xong trận " + entry.match);
   }
 
   document.getElementById("waitLimitInput").value = waitLimit;
@@ -5030,7 +5144,7 @@ if(n === 0){ fresh++; return; }
     if(name === "tubes") return tubes;
     if(name === "qr"){ try{ return localStorage.getItem(STORE_QR) || null; }catch(e){ return null; } }
     if(name === "settings") return {courtFee: courtFee.value, shuttlePrice: shuttlePrice.value, shuttleCount: shuttleCount.value};
-    if(name === "live") return {attendance: attendance, currentCourts: currentCourts, sitOutHistory: sitOutHistory, waitStreak: waitStreak, manualDraft: manualDraft, manualLock: manualLock, manualEdited: manualEdited, manualStarted: manualStarted,
+    if(name === "live") return {attendance: attendance, currentCourts: currentCourts, sitOutHistory: sitOutHistory, waitStreak: waitStreak, manualDraft: manualDraft, manualLock: manualLock, manualEdited: manualEdited, manualStarted: manualStarted, undoStack: undoStack,
       partnerHistory: partnerHistory, opponentHistory: opponentHistory, currentCourtSize: currentCourtSize};
     return null;
   }
@@ -5054,6 +5168,7 @@ if(n === 0){ fresh++; return; }
       sitOutHistory = value.sitOutHistory || {};
       waitStreak = value.waitStreak || {};
       manualDraft = value.manualDraft || {}; manualLock = value.manualLock || {}; manualEdited = value.manualEdited || {}; manualStarted = value.manualStarted || {};
+      if(JSON.stringify(undoStack) !== JSON.stringify(value.undoStack || [])){ undoStack = value.undoStack || []; undoArmed = false; hideUndoSnack(); }
       partnerHistory = value.partnerHistory || {};
       opponentHistory = value.opponentHistory || {};
       currentCourtSize = value.currentCourtSize || 4;
@@ -5073,6 +5188,7 @@ if(n === 0){ fresh++; return; }
       if(document.getElementById("reshuffleBtn").style.display !== "none") setupOpen(true);
       document.getElementById("reshuffleBtn").style.display = "none";
     }
+    updateUndoUi();
     updateQueueDot();
     renderAttendance();
     renderPlayerManage();
