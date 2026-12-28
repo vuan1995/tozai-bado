@@ -666,6 +666,8 @@
   .undo-snack button{flex:0 0 auto; min-height:44px; padding:8px 14px; border:none; border-radius:10px; background:var(--pastel); color:#4A1029; font-family:inherit; font-size:14.5px; font-weight:800; cursor:pointer;}
   @media (max-width:759px){ .undo-snack{bottom:calc(76px + env(safe-area-inset-bottom));} }
   @media (prefers-reduced-motion:reduce){ .undo-snack{transition:none;} }
+  .player-table td.col-tick, .player-table th.col-tick{width:36px; padding:0 !important;}
+  .tick-btn{display:flex; align-items:center; justify-content:flex-start; width:44px; margin-right:-8px; height:48px; padding:0; border:none; background:none; cursor:pointer;}
 </style>
 </head>
 <body>
@@ -1214,6 +1216,19 @@
   // mới nhớ ra có đi chơi, không cần gõ lại tên qua ô dán danh sách).
   var showUnregistered = false;
 
+  // Tick / bỏ tick 1 người (dùng ở tab Hôm nay và tab Người chơi). Admin tick tay = có mặt + check-in luôn.
+  // Bỏ tick thì mất check-in. Nếu đang chia sân: vào/ra hàng chờ ngay, không cần Chia lại.
+  function toggleAttended(id){
+    ensureAttendance();
+    var st = attendance[id];
+    if(!st) return;
+    st.attended = !st.attended;
+    st.checkedIn = st.attended;
+    try { syncPlayerWithCourts(id); } catch(e){ if(window.console) console.error(e); } // lỗi vẽ sân không được làm mất tick
+    renderAttendance();
+    recalc();
+  }
+
   function renderAttendance(){
     ensureAttendance();
     var list = document.getElementById("attendanceList");
@@ -1312,18 +1327,7 @@
           var chkEl = row.querySelector(".chk");
           if(!chkEl) return;
           var id = chkEl.dataset.id;
-          attendance[id].attended = !attendance[id].attended;
-          // Tick trực tiếp ở đây là admin xác nhận ngay tại chỗ (thấy người đó có mặt) — coi như
-          // vừa có mặt vừa check-in luôn, không cần bước check-in riêng (khác với "điểm danh" dán
-          // danh sách trước, vốn chỉ là đăng ký, chưa chắc đã đến sân). Bỏ tick thì reset luôn
-          // check-in, để nếu tick lại thì cần check-in lại từ đầu.
-          attendance[id].checkedIn = attendance[id].attended;
-          // Vừa tick có mặt (kể cả người đến trễ) hoặc vừa bỏ tick: đồng bộ ngay với sân đang
-          // chia — người mới có mặt được thêm luôn vào hàng chờ, người bị bỏ tick được thay ra
-          // khỏi sân/hàng chờ ngay, không cần đợi bấm "Chia lại".
-          syncPlayerWithCourts(id);
-          renderAttendance();
-          recalc();
+          toggleAttended(id);
         });
       });
       list.querySelectorAll(".checkin-btn").forEach(function(btn){
@@ -3793,7 +3797,7 @@
         return '<option value="' + g + '"' + (g === gender ? " selected" : "") + '>' + g + '</option>';
       }).join("");
       return '<tr>' +
-        '<td class="col-idx">' + rowIdx + '</td>' +
+        '<td class="col-tick"><button type="button" class="tick-btn" data-tick="' + p.id + '" aria-pressed="' + !!attendance[p.id].attended + '" aria-label="' + escapeHtml(p.name) + ' chơi hôm nay"><span class="chk ' + (attendance[p.id].attended ? "on" : "") + '">' + (attendance[p.id].attended ? "✓" : "") + '</span></button></td>' +
         '<td class="col-name">' + escapeHtml(p.name) + '</td>' +
         '<td class="col-gender"><select class="gender-select" data-id="' + p.id + '">' + genderOptions + '</select></td>' +
         '<td class="col-level"><select class="lvl-select" data-id="' + p.id + '">' + options + '</select></td>' +
@@ -3804,17 +3808,25 @@
     var rowNum = 0;
     var rowsHtml = registeredToday.map(function(p){ rowNum++; return buildRow(p, rowNum); }).join("");
     if(registeredToday.length > 0 && notRegisteredToday.length > 0){
-      rowsHtml += '<tr class="player-group-divider"><td colspan="5">Chưa đăng ký hôm nay (' + notRegisteredToday.length + ')</td></tr>';
+      rowsHtml += '<tr class="player-group-divider"><td colspan="5">Chưa đăng ký hôm nay (' + notRegisteredToday.length + ') — tick để thêm vào Hôm nay</td></tr>';
     }
     rowsHtml += notRegisteredToday.map(function(p){ rowNum++; return buildRow(p, rowNum); }).join("");
 
     var table = document.createElement("table");
     table.className = "player-table";
     table.innerHTML =
-      '<thead><tr><th class="col-idx">#</th><th class="col-name">Tên</th><th class="col-gender">Giới tính</th><th class="col-level">Trình độ</th><th class="col-del"></th></tr></thead>' +
+      '<thead><tr><th class="col-tick"></th><th class="col-name">Tên</th><th class="col-gender">Giới tính</th><th class="col-level">Trình độ</th><th class="col-del"></th></tr></thead>' +
       '<tbody>' + rowsHtml + '</tbody>';
     list.appendChild(table);
 
+    list.querySelectorAll("[data-tick]").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var id = btn.dataset.tick, pl = players.find(function(x){ return x.id === id; });
+        toggleAttended(id);
+        renderPlayerManage();
+        toast(attendance[id].attended ? "Đã thêm " + pl.name + " vào Hôm nay" : "Đã bỏ " + pl.name + " khỏi Hôm nay");
+      });
+    });
     list.querySelectorAll(".gender-select").forEach(function(sel){
       sel.addEventListener("change", function(){
         var id = sel.dataset.id;
@@ -5239,31 +5251,83 @@ if(n === 0){ fresh++; return; }
     });
   }
 
+  // Nhận bản mới của máy chủ. Nếu máy này còn thay đổi CHƯA đẩy lên thì GỘP cả hai, không lấy đè —
+  // trước đây 2 admin bấm cùng lúc là tick/tiền/lượt của 1 bên bị mất.
   function cloudAcceptRemote(name, sec){
     cloud.revs[name] = sec.rev || 0;
-    var before = cloudLocalJson(name);
+    var before = cloudLocalJson(name), base = cloud.synced[name];
+    var listy = name === "players" || name === "sessions" || name === "tubes";
+    if(sec.value != null && before !== base && (base !== undefined || listy) && name !== "qr"){
+      var b = JSON.parse(base || (listy ? "[]" : "{}")), l = JSON.parse(before);
+      if(listy) cloudApply(name, mergeList(b || [], l || [], sec.value || []));
+      else if(name === "live") cloudMergeLive(b, l, sec.value);
+      else cloudApply(name, merge3(b, l, sec.value));
+      cloud.synced[name] = JSON.stringify(sec.value); // phần gộp còn khác bản máy chủ → tự đẩy lên ở nhịp sau
+      cloudSchedule(250);
+      return true;
+    }
     cloudApply(name, sec.value);
     var after = cloudLocalJson(name);
     cloud.synced[name] = after;
     return before !== after;
   }
-
-  // Danh sách (người chơi, lịch sử buổi chơi, ống cầu) mà 2 admin cùng THÊM người/mục mới một lúc:
-  // không để 1 bên mất dữ liệu — lấy bản máy chủ rồi cộng thêm những mục mình mới thêm (chưa có
-  // trên máy chủ), sau đó đẩy bản gộp lên lại. (Chỉ xoá/sửa cùng lúc mới là bản máy chủ thắng.)
-  function cloudIsListSection(name){ return name === "players" || name === "sessions" || name === "tubes"; }
-  function cloudMergeList(name, current){
-    var baseIds = {};
-    try{ (JSON.parse(cloud.synced[name] || "[]") || []).forEach(function(x){ if(x && x.id) baseIds[x.id] = 1; }); }catch(e){}
-    var remoteArr = current.value || [];
-    var remoteIds = {};
-    remoteArr.forEach(function(x){ if(x && x.id) remoteIds[x.id] = 1; });
-    var added = (cloudLocalValue(name) || []).filter(function(x){ return x && x.id && !baseIds[x.id] && !remoteIds[x.id]; });
-    cloud.revs[name] = current.rev || 0;
-    cloudApply(name, remoteArr.concat(added));
-    // synced = bản máy chủ → phần "added" còn khác nên lần đồng bộ kế tiếp sẽ tự đẩy lên
-    cloud.synced[name] = JSON.stringify(remoteArr);
-    cloudSchedule(250);
+  function sameJson(a, b){ return JSON.stringify(a) === JSON.stringify(b); }
+  function isPlainObj(x){ return !!x && typeof x === "object" && !Array.isArray(x); }
+  // Bên nào đổi so với bản gốc thì lấy bên đó; cả hai cùng đổi đúng 1 ô thì lấy thao tác trên máy này.
+  function merge3(b, l, r){
+    if(sameJson(l, b)) return r;
+    if(sameJson(r, b) || !isPlainObj(l) || !isPlainObj(r)) return l;
+    var out = {}, bb = isPlainObj(b) ? b : {};
+    Object.keys(r).concat(Object.keys(l)).forEach(function(k){
+      if(k in out) return;
+      var v = merge3(bb[k], l[k], r[k]);
+      if(v !== undefined) out[k] = v;
+    });
+    return out;
+  }
+  function mergeList(b, l, r){
+    var idx = function(a){ var m = {}; a.forEach(function(x){ if(x && x.id) m[x.id] = x; }); return m; };
+    var B = idx(b), L = idx(l), R = idx(r), out = [];
+    r.forEach(function(x){
+      if(!x || !x.id) return;
+      if(L[x.id]) out.push(merge3(B[x.id], L[x.id], x));
+      else if(!B[x.id]) out.push(x); // có trong bản gốc mà máy này không còn = vừa xoá
+    });
+    l.forEach(function(x){ if(x && x.id && !B[x.id] && !R[x.id]) out.push(x); });
+    return out;
+  }
+  // Dấu vân tay của các thao tác trên sân (đội hình, số trận, vào sân, trận sau đã chốt) — không tính hàng chờ/gợi ý tự động.
+  function courtsSig(v){
+    var ids = function(a){ return (a || []).map(function(p){ return p && p.id; }); };
+    var drafts = {}, d = v.manualDraft || {};
+    Object.keys(d).forEach(function(k){ if((v.manualLock || {})[k] || (v.manualEdited || {})[k]) drafts[k] = d[k]; });
+    return JSON.stringify([v.currentCourts ? v.currentCourts.courts.map(function(c){ return [ids(c.sideA), ids(c.sideB), c.matchCount, c.genderSub || null]; }) : null, v.manualStarted || {}, v.manualLock || {}, drafts]);
+  }
+  function cloudMergeLive(b, l, r){
+    var lc = courtsSig(l) !== courtsSig(b), rc = courtsSig(r) !== courtsSig(b);
+    var useLocalCourts = lc && !rc, lost = lc && rc && courtsSig(l) !== courtsSig(r);
+    var att = merge3(b.attendance || {}, l.attendance || {}, r.attendance || {});
+    Object.keys(att).forEach(function(id){
+      var R = (r.attendance || {})[id], L = (l.attendance || {})[id], B = (b.attendance || {})[id];
+      if(!R || !L || !B) return;
+      // 2 máy cùng cộng lượt → cộng dồn. Thao tác sân của máy này bị nhường thì lượt đi kèm cũng bỏ.
+      att[id].coef = (lc && rc) ? R.coef : Math.max(0, Math.round(((R.coef || 0) + (L.coef || 0) - (B.coef || 0)) * 10) / 10);
+    });
+    var v = {}, src = useLocalCourts ? l : r;
+    Object.keys(src).forEach(function(k){ v[k] = src[k]; });
+    v.attendance = att;
+    cloudApply("live", JSON.parse(JSON.stringify(v)));
+    ensureAttendance();
+    pickSel = null;
+    players.forEach(function(p){ syncPlayerWithCourts(p.id); }); // người vừa tick/nghỉ/về ở cả 2 máy → vào/ra hàng chờ
+    if(lost) cloud.courtClash = true;
+  }
+  // Đang đặt ngón tay lên màn hình thì chờ nhấc ra rồi mới vẽ lại, để cú chạm không bị mất.
+  cloud.touchAt = 0;
+  document.addEventListener("pointerdown", function(){ cloud.touchAt = Date.now(); }, true);
+  ["pointerup", "pointercancel"].forEach(function(evt){ document.addEventListener(evt, function(){ setTimeout(function(){ cloud.touchAt = 0; }, 120); }, true); });
+  async function cloudWaitTouch(){
+    while(cloud.touchAt && Date.now() - cloud.touchAt < 1500) await new Promise(function(ok){ setTimeout(ok, 60); });
   }
 
   async function cloudTick(){
@@ -5282,9 +5346,8 @@ if(n === 0){ fresh++; return; }
           cloud.revs[name] = r.body.rev; cloud.synced[name] = json;
         } else if(r.status === 409 && r.body && r.body.current){
           // admin khác vừa sửa phần này — lấy bản mới nhất của máy chủ
-          if(cloudIsListSection(name) && Array.isArray(r.body.current.value)){
-            cloudMergeList(name, r.body.current); changedByOthers = true;
-          } else if(cloudAcceptRemote(name, r.body.current)) changedByOthers = true;
+          await cloudWaitTouch();
+          if(cloudAcceptRemote(name, r.body.current)) changedByOthers = true;
         } else if(r.status === 401){
           cloud.on = false; clearInterval(cloud.timer); try{ localStorage.removeItem(CLOUD_PIN_KEY); }catch(e){} cloudSetState("off");
           toast("Mã PIN không còn đúng — đã ngắt đồng bộ"); cloud.busy = false; return;
@@ -5300,13 +5363,15 @@ if(n === 0){ fresh++; return; }
         var query = "?r=" + CLOUD_SECTIONS.map(function(n){ return n + ":" + (cloud.revs[n] || 0); }).join(",");
         var g = await cloudFetch("GET", null, query);
         if(g.status !== 200 || !g.body || !g.body.ok) throw new Error("poll " + g.status);
+        if(Object.keys(g.body.sections || {}).length) await cloudWaitTouch();
         Object.keys(g.body.sections || {}).forEach(function(n){
           if(cloudAcceptRemote(n, g.body.sections[n])) changedByOthers = true;
         });
       }
       if(changedByOthers){
         cloudRenderAll();
-        toast("Admin khác vừa cập nhật — đã tải bản mới");
+        toast(cloud.courtClash ? "2 Admin vừa đổi sân cùng lúc — giữ bản của Admin kia, bạn kiểm tra lại sân nhé" : "Admin khác vừa cập nhật — đã tải bản mới");
+        cloud.courtClash = false;
       }
       cloudSetState("ok");
     }catch(e){
