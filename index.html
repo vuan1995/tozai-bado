@@ -668,6 +668,12 @@
   @media (prefers-reduced-motion:reduce){ .undo-snack{transition:none;} }
   .player-table td.col-tick, .player-table th.col-tick{width:36px; padding:0 !important;}
   .tick-btn{display:flex; align-items:center; justify-content:flex-start; width:44px; margin-right:-8px; height:48px; padding:0; border:none; background:none; cursor:pointer;}
+  .same-list{max-height:46vh; overflow-y:auto; margin-bottom:6px;}
+  .same-item{padding:10px 0; border-top:1px solid var(--border);}
+  .same-item > b{display:block; font-size:16px; margin-bottom:7px;}
+  .same-opts{display:flex; flex-wrap:wrap; gap:7px;}
+  .same-opts button{min-height:42px; padding:7px 13px; border:1.5px solid var(--border); border-radius:11px; background:#fff; color:var(--ink); font-family:inherit; font-size:14.5px; font-weight:700; cursor:pointer;}
+  .same-opts button.on{background:var(--pastel); border-color:var(--court); color:#4A1029;}
 </style>
 </head>
 <body>
@@ -1215,6 +1221,7 @@
   // thêm người chưa đăng ký (vd để tick thủ công 1 người cũ đã có trong danh sách mà hôm nay
   // mới nhớ ra có đi chơi, không cần gõ lại tên qua ô dán danh sách).
   var showUnregistered = false;
+  var evToday = null; // id buổi chơi (tab Lịch) đã điểm danh vào Hôm nay
 
   // Tick / bỏ tick 1 người (dùng ở tab Hôm nay và tab Người chơi). Admin tick tay = có mặt + check-in luôn.
   // Bỏ tick thì mất check-in. Nếu đang chia sân: vào/ra hàng chờ ngay, không cần Chia lại.
@@ -3558,6 +3565,7 @@
         }
       });
       currentCourts = null;
+      evToday = null;
       sitOutHistory = {};
       waitStreak = {};
       resetManualPlan();
@@ -3874,7 +3882,7 @@
   // hoa/thường): "Dung" ~ "Dung Edo". "Dung" và "Dungx" thì KHÔNG giống (phải khớp nguyên từ).
   // - Trùng HỆT (cùng tên) → coi là 1 người, tự động.
   // - Chỉ GIỐNG (vd "Dũng" và "Dũng edo") → app HỎI người dùng có gộp không; mặc định là 2 người riêng.
-  function normName(n){ return String(n || "").trim().toLowerCase().replace(/\s+/g, " "); }
+  function normName(n){ return String(n || "").normalize("NFC").trim().toLowerCase().replace(/\s+/g, " "); }
   function sameNamePerson(a, b){
     var x = normName(a), y = normName(b);
     if(!x || !y) return false;
@@ -3959,6 +3967,53 @@
     }
     next();
   }
+  // Bản cho CẢ DANH SÁCH: mọi tên gần giống được hỏi trong 1 màn hình duy nhất, thay vì từng hộp một.
+  function resolveListOnce(rawNames, done){
+    var aliases = loadAliases(), items = [], seen = {}, used = {};
+    rawNames.forEach(function(n){ var k = normName(n); if(k && !seen[k]){ seen[k] = 1; items.push({name: n, player: null, cands: []}); } });
+    items.forEach(function(it){
+      var pl = findExactPlayer(it.name) || (aliases[normName(it.name)] ? findExactPlayer(aliases[normName(it.name)]) : null);
+      if(pl){ it.player = pl; used[pl.id] = 1; }
+    });
+    items.forEach(function(it, i){
+      if(it.player) return;
+      players.forEach(function(pl){ if(!used[pl.id] && sameNamePerson(pl.name, it.name)) it.cands.push({pid: pl.id, label: pl.name}); });
+      items.forEach(function(o, j){ if((o.player || j < i) && o !== it && sameNamePerson(o.name, it.name)) it.cands.push({ref: j, label: o.name}); });
+    });
+    var ask = items.filter(function(it){ return it.cands.length; });
+    function finish(){
+      var entries = [], merged = [], pids = {};
+      items.forEach(function(it){
+        var pick = it.pick >= 0 ? it.cands[it.pick] : null;
+        if(pick){ merged.push({dropped: it.name, kept: pick.label}); saveAlias(it.name, pick.label); }
+        if(pick && pick.ref !== undefined) return; // trùng với 1 tên khác ngay trong danh sách
+        var pl = it.player ? findExactPlayer(it.player.name) || it.player : pick ? players.find(function(x){ return x.id === pick.pid; }) : null;
+        if(pl){ if(pids[pl.id]) return; pids[pl.id] = 1; }
+        entries.push({name: pl ? pl.name : it.name, player: pl || null});
+      });
+      done({entries: entries, merged: merged});
+    }
+    if(!ask.length){ finish(); return; }
+    ask.forEach(function(it){ it.pick = -1; });
+    showChoiceModal("Có " + ask.length + " tên gần giống nhau", "Chọn cho từng người rồi bấm nút ở dưới. App sẽ nhớ cho lần sau.", [
+      {label: "Điểm danh " + items.length + " người", onClick: finish}
+    ]);
+    choiceModal.dataset.lock = "1"; // chạm ra ngoài không được huỷ mất cả danh sách
+    var box = document.createElement("div");
+    box.className = "same-list";
+    box.innerHTML = ask.map(function(it, a){
+      return '<div class="same-item"><b>' + escapeHtml(it.name) + '</b><div class="same-opts">' +
+        '<button type="button" class="on" data-a="' + a + '" data-k="-1">Người mới</button>' +
+        it.cands.map(function(c, k){ return '<button type="button" data-a="' + a + '" data-k="' + k + '">Là ' + escapeHtml(c.label) + '</button>'; }).join("") + '</div></div>';
+    }).join("");
+    box.addEventListener("click", function(e){
+      var btn = e.target.closest("button[data-a]"); if(!btn) return;
+      ask[+btn.dataset.a].pick = +btn.dataset.k;
+      btn.parentNode.querySelectorAll("button").forEach(function(x){ x.classList.toggle("on", x === btn); });
+    });
+    choiceModalOptions.insertBefore(box, choiceModalOptions.firstChild);
+    choiceModal._onCancel = function(){ toast("Đã huỷ — chưa điểm danh ai"); };
+  }
   // Gợi ý hiển thị ở phần "Xem trước": các cặp tên giống nhau sẽ được hỏi khi thêm.
   function bulkSimilarHints(names){
     var hints = [], seen = {};
@@ -3981,7 +4036,7 @@
 
   // Bỏ ghi chú đi kèm tên trong tin nhắn đăng ký: "(~20:30)", "17h30-", "~20:30", "17:30-19:00"...
   function cleanPersonName(raw){
-    var n = String(raw || "").trim();
+    var n = String(raw || "").normalize("NFC").trim(); // "ợ" gõ từ máy khác có thể là 2-3 ký tự ghép → đưa về 1 kiểu
     var orig = n;
     n = n.replace(/\s*[（(][^)）]*[)）]\s*/g, " ");
     n = n.replace(/\s*[~～]?\s*\d{1,2}\s*(?:h|:|giờ|g)\s*\d{0,2}\s*(?:[-~～–]+\s*(?:\d{1,2}\s*(?:h|:|giờ|g)?\s*\d{0,2})?)?\s*$/i, "");
@@ -4051,10 +4106,11 @@
       toast("Không tìm thấy tên nào để thêm");
       return;
     }
-    resolveBulkNames(raw, function(res){ applyBulkEntries(res, ids); });
+    resolveListOnce(raw, function(res){ applyBulkEntries(res, ids); });
   }
 
-  function applyBulkEntries(parsedAdd, ids){
+  // keepOthers = true: chỉ THÊM người trong danh sách, giữ nguyên người đang có mặt/đã check-in.
+  function applyBulkEntries(parsedAdd, ids, keepOthers){
     var names = parsedAdd.entries;
     var matchedIds = {}; // id những người có trong danh sách dán hôm nay
     var added = 0;
@@ -4083,6 +4139,7 @@
     players.forEach(function(p){
       var inList = !!matchedIds[p.id];
       var wasAttended = attendance[p.id].attended;
+      if(keepOthers && !(inList && !wasAttended)) return;
       if(wasAttended && !inList) checkedOutCount++;
       if(!wasAttended && inList) newlyRegistered++;
       attendance[p.id].attended = inList;
@@ -4101,7 +4158,7 @@
       // Đồng bộ ngay với sân đang chia dở — người đã check-in mới được đưa vào hàng chờ, người
       // chỉ mới đăng ký (chưa check-in) hoặc bị bỏ điểm danh sẽ không có mặt / bị thay ra khỏi
       // sân/hàng chờ ngay, không cần bấm "Chia lại".
-      syncPlayerWithCourts(p.id);
+      try { syncPlayerWithCourts(p.id); } catch(e){ if(window.console) console.error(e); } // lỗi vẽ sân không được làm dở việc điểm danh
     });
 
     document.getElementById(ids.text).value = "";
@@ -4218,7 +4275,7 @@
           '<button type="button" class="ghost" data-act="addmany" data-ev="' + evEsc(e.id) + '" style="width:100%;">Thêm tất cả vào danh sách</button>' +
         '</details>' +
         '<div class="evBtns">' +
-          '<button type="button" class="primary" data-act="today" data-ev="' + evEsc(e.id) + '"' + (regs.length ? "" : " disabled") + '>📋 Đưa vào "Hôm nay"</button>' +
+          '<button type="button" class="primary" data-act="today" data-ev="' + evEsc(e.id) + '"' + (regs.length ? "" : " disabled") + '>📋 Điểm danh vào "Hôm nay"</button>' +
           '<button type="button" class="ghost" data-act="edit" data-ev="' + evEsc(e.id) + '">Sửa</button>' +
           '<button type="button" class="ghost" data-act="toggle" data-ev="' + evEsc(e.id) + '">' + (e.closed ? "✅ Mở đăng ký" : "Đóng đăng ký") + '</button>' +
           '<button type="button" class="ghost" data-act="link" data-ev="' + evEsc(e.id) + '">📣 Tin nhắn + link</button>' +
@@ -4414,15 +4471,26 @@
       return;
     }
     if(act === "today"){
-      // Đưa danh sách đăng ký vào ô "nhập nhanh" ở tab Hôm nay → dùng đúng luồng xem trước + hỏi gộp tên trùng.
-      var names = (item.regs || []).map(function(r, i){ return (i+1) + ". " + r.name; }).join("\n");
-      if(!names) return;
-      document.querySelector('nav button[data-view="today"]').click();
-      var qa = document.getElementById("todayQuickAdd"); if(qa) qa.open = true;
-      document.getElementById("todayBulkText").value = names;
-      bulkPreview(BULK_IDS_TODAY);
-      if(qa) qa.scrollIntoView({behavior: "smooth", block: "center"});
-      toast("Đã nạp " + (item.regs || []).length + " người — kiểm tra rồi bấm Thêm để điểm danh");
+      // Điểm danh LUÔN, không phải bấm thêm ở tab Hôm nay.
+      var names = (item.regs || []).map(function(r){ return cleanPersonName(r.name); }).filter(Boolean);
+      if(!names.length) return;
+      var go = function(keep){
+        resolveListOnce(names, function(res){
+          evToday = id;
+          document.querySelector('nav button[data-view="today"]').click();
+          applyBulkEntries(res, BULK_IDS_TODAY, keep);
+          document.getElementById("attendanceList").scrollIntoView({block: "start"});
+        });
+      };
+      if(evToday === id){ go(true); return; } // bấm lại cùng 1 buổi (có người đăng ký thêm) → chỉ thêm người mới
+      if(currentCourts && currentCourts.courts && currentCourts.courts.length){
+        showChoiceModal("Đang có sân chia dở", "Bạn muốn đưa danh sách buổi " + evFmtDate(item.date) + " vào thế nào?", [
+          {label: "Thêm vào, giữ người đang chơi", onClick: function(){ go(true); }},
+          {label: "Thay bằng danh sách này", ghost: true, onClick: function(){ go(false); }}
+        ]);
+        return;
+      }
+      go(false);
     }
   });
 
@@ -5057,7 +5125,7 @@ if(n === 0){ fresh++; return; }
   var choiceModalCancel = document.getElementById("choiceModalCancel");
 
   function hideChoiceModal(){
-    choiceModal.style.display = "none";
+    choiceModal.style.display = "none"; delete choiceModal.dataset.lock; choiceModal._onCancel = null;
     choiceModalOptions.innerHTML = "";
   }
 
@@ -5080,9 +5148,9 @@ if(n === 0){ fresh++; return; }
     choiceModal.style.display = "flex";
   }
 
-  choiceModalCancel.addEventListener("click", hideChoiceModal);
+  choiceModalCancel.addEventListener("click", function(){ var f = choiceModal._onCancel; hideChoiceModal(); if(f) f(); });
   choiceModal.addEventListener("click", function(e){
-    if(e.target === choiceModal) hideChoiceModal();
+    if(e.target === choiceModal && !choiceModal.dataset.lock) hideChoiceModal();
   });
 
   // ---------- PAYPAY QR ----------
@@ -5156,7 +5224,7 @@ if(n === 0){ fresh++; return; }
     if(name === "tubes") return tubes;
     if(name === "qr"){ try{ return localStorage.getItem(STORE_QR) || null; }catch(e){ return null; } }
     if(name === "settings") return {courtFee: courtFee.value, shuttlePrice: shuttlePrice.value, shuttleCount: shuttleCount.value};
-    if(name === "live") return {attendance: attendance, currentCourts: currentCourts, sitOutHistory: sitOutHistory, waitStreak: waitStreak, manualDraft: manualDraft, manualLock: manualLock, manualEdited: manualEdited, manualStarted: manualStarted, undoStack: undoStack,
+    if(name === "live") return {attendance: attendance, currentCourts: currentCourts, sitOutHistory: sitOutHistory, waitStreak: waitStreak, manualDraft: manualDraft, manualLock: manualLock, manualEdited: manualEdited, manualStarted: manualStarted, undoStack: undoStack, evToday: evToday,
       partnerHistory: partnerHistory, opponentHistory: opponentHistory, currentCourtSize: currentCourtSize};
     return null;
   }
@@ -5180,6 +5248,7 @@ if(n === 0){ fresh++; return; }
       sitOutHistory = value.sitOutHistory || {};
       waitStreak = value.waitStreak || {};
       manualDraft = value.manualDraft || {}; manualLock = value.manualLock || {}; manualEdited = value.manualEdited || {}; manualStarted = value.manualStarted || {};
+      evToday = value.evToday || null;
       if(JSON.stringify(undoStack) !== JSON.stringify(value.undoStack || [])){ undoStack = value.undoStack || []; undoArmed = false; hideUndoSnack(); }
       partnerHistory = value.partnerHistory || {};
       opponentHistory = value.opponentHistory || {};
@@ -5309,6 +5378,7 @@ if(n === 0){ fresh++; return; }
     var att = merge3(b.attendance || {}, l.attendance || {}, r.attendance || {});
     Object.keys(att).forEach(function(id){
       var R = (r.attendance || {})[id], L = (l.attendance || {})[id], B = (b.attendance || {})[id];
+      if(R && L && !B) att[id].checkedIn = !!(R.checkedIn && L.checkedIn); // người vừa thêm: mặc định "đã check-in" của máy kia không được thắng
       if(!R || !L || !B) return;
       // 2 máy cùng cộng lượt → cộng dồn. Thao tác sân của máy này bị nhường thì lượt đi kèm cũng bỏ.
       att[id].coef = (lc && rc) ? R.coef : Math.max(0, Math.round(((R.coef || 0) + (L.coef || 0) - (B.coef || 0)) * 10) / 10);
@@ -5316,6 +5386,7 @@ if(n === 0){ fresh++; return; }
     var v = {}, src = useLocalCourts ? l : r;
     Object.keys(src).forEach(function(k){ v[k] = src[k]; });
     v.attendance = att;
+    v.evToday = merge3(b.evToday || null, l.evToday || null, r.evToday || null);
     cloudApply("live", JSON.parse(JSON.stringify(v)));
     ensureAttendance();
     pickSel = null;
