@@ -888,7 +888,7 @@
 
       <button class="primary" id="saveSessionBtn">Lưu buổi chơi vào lịch sử</button>
       <button class="link" id="endSessionBtn" style="width:100%; text-align:center; margin-top:12px; min-height:44px;">🏁 Kết thúc buổi chơi hôm nay</button>
-      <p style="font-size:12px; color:var(--ink-soft); text-align:center; margin:6px 0 0;">Xoá lượt đánh, trạng thái thu tiền, và toàn bộ tiến trình chia sân — dùng khi thật sự xong buổi, để bắt đầu sạch cho lần sau.</p>
+      <p style="font-size:12px; color:var(--ink-soft); text-align:center; margin:6px 0 0;">Xoá hết số liệu buổi này để bắt đầu buổi mới: người có mặt, lượt đánh, tiền đã thu, sân, tiền sân, số cầu. Danh sách người chơi, trình độ và lịch sử vẫn giữ nguyên.</p>
     </section>
 
     <div id="qrOverlay" style="display:none; position:fixed; inset:0; background:rgba(10,15,20,.94); z-index:100; flex-direction:column; align-items:center; justify-content:center; padding:24px;">
@@ -3541,11 +3541,17 @@
   });
 
   // ---------- SAVE SESSION ----------
-  document.getElementById("saveSessionBtn").addEventListener("click", function(){
+  // Dấu của số liệu lúc lưu gần nhất → biết buổi này đã lưu chưa, để không lưu trùng 2 lần khi kết thúc.
+  var savedSig = null;
+  function sessionSig(){
+    return JSON.stringify([courtFee.value, shuttlePrice.value, shuttleCount.value, attendingPlayers().map(function(p){ return [p.id, attendance[p.id].coef || 0, attendance[p.id].adjust || 0]; })]);
+  }
+  document.getElementById("saveSessionBtn").addEventListener("click", function(){ saveSessionNow(); });
+  function saveSessionNow(){
     var attending = attendingPlayers();
     if(attending.length === 0){
       toast("Cần ít nhất 1 người có mặt để lưu");
-      return;
+      return false;
     }
     var calc = computeLiveShares();
     var cf = calc.cf, sp = parseFloat(shuttlePrice.value) || 0, sc = parseFloat(shuttleCount.value) || 0;
@@ -3574,6 +3580,7 @@
       entries: entries
     });
     save(STORE_SESSIONS, sessions);
+    pendNote({session: sessions[0]});
     attending.forEach(function(p){
       attendance[p.id].paid = false;
       attendance[p.id].onBreak = false;
@@ -3581,41 +3588,88 @@
       attendance[p.id].lockedShare = 0;
       attendance[p.id].adjust = 0;
     });
+    savedSig = sessionSig();
     renderAttendance();
     toast("Đã lưu buổi chơi ngày " + formatDate(sessionDate.value || todayStr()));
-  });
+    return true;
+  }
 
+  // "Lưu buổi" / "Kết thúc buổi" được ghi tạm vào máy tới khi máy chủ nhận đủ. Trang bị tải lại giữa chừng thì làm lại khi kết nối.
+  var PEND_KEY = "bmt_end_pending_v1";
+  function pendRead(){ try{ return JSON.parse(localStorage.getItem(PEND_KEY) || "null"); }catch(e){ return null; } }
+  function pendWrite(o){ try{ if(o) localStorage.setItem(PEND_KEY, JSON.stringify(o)); else localStorage.removeItem(PEND_KEY); }catch(e){} }
+  function pendNote(change){
+    if(!cloud.on) return;
+    var o = pendRead() || {};
+    Object.keys(change).forEach(function(k){ o[k] = change[k]; });
+    o.at = Date.now(); pendWrite(o);
+  }
+  function pendReplay(){
+    var o = pendRead();
+    if(!o || Date.now() - o.at > 10 * 60 * 1000){ pendWrite(null); return; }
+    if(o.session && !sessions.some(function(x){ return x.id === o.session.id; })){ sessions.unshift(o.session); save(STORE_SESSIONS, sessions); }
+    if(o.clear) clearForNewSession();
+  }
+
+  // Xoá SẠCH số liệu của buổi vừa xong. Giữ lại: danh sách người chơi + trình độ, lịch sử, kho cầu, giá cầu, mã QR.
+  function clearForNewSession(){
+    players.forEach(function(p){
+      var st = attendance[p.id] || {};
+      attendance[p.id] = {attended:false, coef:0, paid:false, onBreak:false, wentHome:false, lockedShare:0, checkedIn:false, adjust:0, attAt: st.attAt || 0};
+    });
+    stampAttendance();
+    currentCourts = null;
+    evToday = null;
+    sitOutHistory = {};
+    waitStreak = {};
+    resetManualPlan();
+    partnerHistory = {};
+    opponentHistory = {};
+    savedSig = null;
+    courtFee.value = "";
+    shuttleCount.value = "";
+    sessionDate.value = todayStr();
+    ["todayBulkText", "walkInName", "numCourtsInput"].forEach(function(id){
+      var el = document.getElementById(id);
+      if(el && el.value){ el.value = ""; el.dispatchEvent(new Event("input")); }
+    });
+    showUnregistered = false;
+    document.getElementById("courtsResult").innerHTML = "";
+    document.getElementById("reshuffleBtn").style.display = "none";
+    setupOpen(true);
+    updateCourtsHint();
+    renderAttendance();
+    renderPlayerManage();
+    recalc();
+    updateQueueDot();
+    updateUndoUi();
+    window.scrollTo(0, 0);
+  }
   document.getElementById("endSessionBtn").addEventListener("click", function(){
-    var btn = this;
-    armConfirm(btn, function(){
-      players.forEach(function(p){
-        if(attendance[p.id]){
-          attendance[p.id].coef = 0;
-          attendance[p.id].paid = false;
-          attendance[p.id].onBreak = false;
-          attendance[p.id].wentHome = false;
-          attendance[p.id].lockedShare = 0;
-          attendance[p.id].adjust = 0;
-        }
-      });
-      currentCourts = null;
-      evToday = null;
-      sitOutHistory = {};
-      waitStreak = {};
-      resetManualPlan();
-      partnerHistory = {};
-      opponentHistory = {};
-      var box = document.getElementById("courtsResult");
-      if(box) box.innerHTML = "";
-      var rBtn = document.getElementById("reshuffleBtn");
-      if(rBtn) rBtn.style.display = "none";
-      setupOpen(true);
-      updateCourtsHint();
-      renderAttendance();
-      updateQueueDot();
-      updateUndoUi();
-      toast("Đã kết thúc buổi chơi hôm nay — sẵn sàng cho buổi mới");
-    }, "Chạm lần nữa để xác nhận kết thúc");
+    var list = attendingPlayers(), done = function(msg){ clearForNewSession(); pendNote({clear: true}); toast(msg); };
+    if(!list.length){
+      showChoiceModal("Bắt đầu buổi mới?", "Chưa có ai trong danh sách hôm nay. App sẽ xoá sân đang chia, tiền sân và số cầu còn sót lại.", [
+        {label: "Xoá và bắt đầu buổi mới", onClick: function(){ done("Đã xoá, sẵn sàng cho buổi mới"); }}
+      ]);
+      return;
+    }
+    if(savedSig && savedSig === sessionSig()){
+      showChoiceModal("Kết thúc buổi chơi?", "Buổi này đã lưu vào Lịch sử. App sẽ xoá danh sách có mặt, lượt đánh, sân, tiền sân và số cầu để bắt đầu buổi mới.", [
+        {label: "🏁 Kết thúc, bắt đầu buổi mới", onClick: function(){ done("Đã kết thúc buổi, sẵn sàng cho buổi mới"); }}
+      ]);
+      return;
+    }
+    var turns = list.reduce(function(t, p){ return t + (attendance[p.id].coef || 0); }, 0);
+    var unpaid = list.filter(function(p){ return !attendance[p.id].paid; }).length;
+    showChoiceModal("Kết thúc buổi chơi?", list.length + " người · " + (Math.round(turns * 10) / 10) + " lượt đánh · tổng thu " + document.getElementById("grandTotal").textContent +
+      (unpaid ? " · còn " + unpaid + " người chưa thu tiền" : " · đã thu đủ tiền") + ". Buổi này chưa lưu.", [
+      {label: "💾 Lưu lịch sử rồi kết thúc", onClick: function(){ if(saveSessionNow()) done("Đã lưu lịch sử, sẵn sàng cho buổi mới"); }},
+      {label: "Xoá luôn, không lưu", ghost: true, onClick: function(){
+        showChoiceModal("Xoá mà không lưu?", "Lượt đánh và tiền của buổi này sẽ mất, không lấy lại được.", [
+          {label: "Xoá, không lưu", ghost: true, onClick: function(){ done("Đã xoá, sẵn sàng cho buổi mới"); }}
+        ]);
+      }}
+    ]);
   });
 
   document.getElementById("uncheckAllBtn").addEventListener("click", function(){
@@ -5254,7 +5308,7 @@ if(n === 0){ fresh++; return; }
   // (rev) riêng: players, sessions, tubes, qr, settings (tiền sân/cầu), live (điểm danh + sân đang
   // chia). Ghi 1 phần mà phiên bản trên máy chủ đã khác (admin khác vừa sửa) thì bản của máy chủ
   // thắng và máy này tự cập nhật theo. Không bật đồng bộ thì app chạy y như cũ, chỉ lưu trên máy.
-  var APP_BUILD = "30/12 · bản 2"; // hiện ở nút ☁ để biết máy đang chạy bản nào
+  var APP_BUILD = "30/12 · bản 3"; // hiện ở nút ☁ để biết máy đang chạy bản nào
   function noteError(e){
     cloud.lastError = String((e && e.message) || e).slice(0, 140);
     if(window.console) console.error(e);
@@ -5312,7 +5366,7 @@ if(n === 0){ fresh++; return; }
     if(name === "tubes") return tubes;
     if(name === "qr"){ try{ return localStorage.getItem(STORE_QR) || null; }catch(e){ return null; } }
     if(name === "settings") return {courtFee: courtFee.value, shuttlePrice: shuttlePrice.value, shuttleCount: shuttleCount.value};
-    if(name === "live") return {attendance: attendance, currentCourts: currentCourts, sitOutHistory: sitOutHistory, waitStreak: waitStreak, manualDraft: manualDraft, manualLock: manualLock, manualEdited: manualEdited, manualStarted: manualStarted, undoStack: undoStack, evToday: evToday,
+    if(name === "live") return {attendance: attendance, currentCourts: currentCourts, sitOutHistory: sitOutHistory, waitStreak: waitStreak, manualDraft: manualDraft, manualLock: manualLock, manualEdited: manualEdited, manualStarted: manualStarted, undoStack: undoStack, evToday: evToday, savedSig: savedSig,
       partnerHistory: partnerHistory, opponentHistory: opponentHistory, currentCourtSize: currentCourtSize};
     return null;
   }
@@ -5337,6 +5391,7 @@ if(n === 0){ fresh++; return; }
       waitStreak = value.waitStreak || {};
       manualDraft = value.manualDraft || {}; manualLock = value.manualLock || {}; manualEdited = value.manualEdited || {}; manualStarted = value.manualStarted || {};
       evToday = value.evToday || null;
+      savedSig = value.savedSig || null;
       if(JSON.stringify(undoStack) !== JSON.stringify(value.undoStack || [])){ undoStack = value.undoStack || []; undoArmed = false; hideUndoSnack(); }
       partnerHistory = value.partnerHistory || {};
       opponentHistory = value.opponentHistory || {};
@@ -5387,6 +5442,7 @@ if(n === 0){ fresh++; return; }
     cloud.on = false; clearInterval(cloud.timer); clearTimeout(cloudSchedule._t);
     var sameDevice = !!(cur && cur.device === DEVICE_ID), at = cur && cur.at ? new Date(cur.at) : null;
     if(!sameDevice){
+      pendWrite(null);
       try{ localStorage.removeItem(CLOUD_PIN_KEY); localStorage.removeItem(ATT_KEY); }catch(e){}
       attJournal = {};
     }
@@ -5520,7 +5576,7 @@ if(n === 0){ fresh++; return; }
     if(!cloud.on || cloud.busy || document.hidden) return;
     cloud.busy = true;
     if(cloud.state !== "ok") cloudSetState("syncing");
-    var changedByOthers = false;
+    var changedByOthers = false, tickAt = Date.now();
     try{
       // 1) đẩy những phần mình vừa sửa lên máy chủ
       var pushOrder = ["live"].concat(CLOUD_SECTIONS.filter(function(n){ return n !== "live"; })); // điểm danh gửi trước tiên
@@ -5544,6 +5600,8 @@ if(n === 0){ fresh++; return; }
           throw new Error("push " + name + " " + r.status);
         }
       }
+      var pend = pendRead();
+      if(pend && pend.at < tickAt && CLOUD_SECTIONS.every(function(n){ return cloudLocalJson(n) === cloud.synced[n]; })) pendWrite(null); // máy chủ đã nhận đủ
       // 2) lấy các phần admin khác đã sửa
       if(cloudUserBusy() && cloud.deferTicks < 3){
         cloud.deferTicks++;
@@ -5617,6 +5675,7 @@ if(n === 0){ fresh++; return; }
     });
     try{ localStorage.setItem(CLOUD_PIN_KEY, pin); }catch(e){}
     cloud.on = true;
+    pendReplay();
     cloudRenderAll();
     clearInterval(cloud.timer);
     cloud.timer = setInterval(cloudTick, 3000);
