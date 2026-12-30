@@ -1160,6 +1160,8 @@
       // Mặc định mỗi ngày mới mở app: coi như đã có mặt VÀ đã check-in (đúng hành vi cũ, không
       // cần điểm danh lại từ đầu) — chỉ những người được thêm qua "điểm danh" dán danh sách mới
       // cần check-in riêng (xem bulkAddBtn), vì đó là lúc đăng ký trước khi thực sự có mặt ở sân.
+      // Đang đồng bộ: người chưa có dữ liệu điểm danh là do máy khác vừa thêm → không tự coi là có mặt.
+      if(!attendance[p.id] && cloud && cloud.on){ attendance[p.id] = {attended:false, coef:0, paid:false, onBreak:false, wentHome:false, lockedShare:0, checkedIn:false}; return; }
       if(!attendance[p.id]) attendance[p.id] = {attended:true, coef:0, paid:false, onBreak:false, wentHome:false, lockedShare:0, checkedIn:true};
     });
   }
@@ -1252,7 +1254,7 @@
 
       var registeredPlayers = players.filter(function(p){ return attendance[p.id] && attendance[p.id].attended; });
       var unregisteredPlayers = players.filter(function(p){ return !(attendance[p.id] && attendance[p.id].attended); });
-      var displayPlayers = showUnregistered ? players : registeredPlayers;
+      var displayPlayers = showUnregistered ? registeredPlayers.concat(unregisteredPlayers) : registeredPlayers;
 
       if(unregisteredPlayers.length > 0){
         toggleBtn.style.display = "inline-block";
@@ -4165,9 +4167,12 @@
     document.getElementById(ids.box).style.display = "none";
     var qa = document.getElementById("todayQuickAdd");
     if(qa && ids.text === "todayBulkText") qa.open = false;
+    showUnregistered = false; // chỉ hiện những người vừa điểm danh cho dễ kiểm tra
+    stampAttendance();
     renderPlayerManage();
     renderAttendance();
-    var msg = "Đã điểm danh " + names.length + " người đăng ký tham gia hôm nay";
+    var okN = Object.keys(matchedIds).filter(function(pid){ return attendance[pid] && attendance[pid].attended; }).length;
+    var msg = "Đã điểm danh " + okN + " người đăng ký tham gia hôm nay";
     if(parsedAdd.merged.length) msg += " (gộp " + parsedAdd.merged.length + " tên trùng)";
     if(added) msg += " (" + added + " người mới)";
     if(newlyRegistered) msg += " \u2014 " + newlyRegistered + " người cần bấm Check-in khi đến sân";
@@ -5218,7 +5223,48 @@ if(n === 0){ fresh++; return; }
   var CLOUD_SECTIONS = ["players", "sessions", "tubes", "qr", "settings", "live"];
   var cloud = {on: false, pin: "", revs: {}, synced: {}, busy: false, timer: null, deferTicks: 0, state: "off"};
 
+  // ---- SỔ ĐIỂM DANH ----
+  // Mỗi lần tick / điểm danh / check-in trên máy này được ghi giờ (attAt) và cất vào máy. Bản tải về từ máy chủ
+  // mà CŨ HƠN thao tác đó (máy chủ trả bản cũ, tab cũ ghi đè, tải lại trang lúc chưa gửi xong...) thì giữ thao tác mới và gửi lại.
+  var ATT_KEY = "bmt_att_journal_v1", ATT_TTL = 12 * 3600 * 1000, attSeen = {}, attJournal = {};
+  try{ attJournal = JSON.parse(localStorage.getItem(ATT_KEY) || "{}") || {}; }catch(e){}
+  function attMark(st){ return (st.attended ? 1 : 0) + "" + (st.checkedIn ? 1 : 0); }
+  function stampAttendance(){
+    var dirty = false;
+    Object.keys(attendance).forEach(function(id){
+      var st = attendance[id], m = attMark(st);
+      if(attSeen[id] === m) return;
+      if(attSeen[id] !== undefined || (cloud.on && st.attended)){
+        st.attAt = Math.max(Date.now(), (st.attAt || 0) + 1);
+        attJournal[id] = {a: !!st.attended, c: !!st.checkedIn, at: st.attAt};
+        dirty = true;
+      }
+      attSeen[id] = m;
+    });
+    if(dirty){
+      Object.keys(attJournal).forEach(function(id){ if(Date.now() - attJournal[id].at > ATT_TTL) delete attJournal[id]; });
+      try{ localStorage.setItem(ATT_KEY, JSON.stringify(attJournal)); }catch(e){}
+    }
+  }
+  function replayAttendance(){ // trả về true nếu phải sửa lại bản vừa tải
+    var fixed = false;
+    Object.keys(attJournal).forEach(function(id){
+      var j = attJournal[id], st = attendance[id];
+      if(Date.now() - j.at > ATT_TTL || (st && (st.attAt || 0) >= j.at)) return;
+      if(!st){
+        if(!players.some(function(p){ return p.id === id; })) return;
+        st = attendance[id] = {attended:false, coef:0, paid:false, onBreak:false, wentHome:false, lockedShare:0, checkedIn:false};
+      }
+      st.attended = j.a; st.checkedIn = j.c; st.attAt = j.at; fixed = true;
+    });
+    attSeen = {};
+    Object.keys(attendance).forEach(function(id){ attSeen[id] = attMark(attendance[id]); });
+    return fixed;
+  }
+  document.addEventListener("click", function(){ setTimeout(stampAttendance, 0); }, true); // cất vào máy ngay sau mỗi thao tác
+
   function cloudLocalValue(name){
+    if(name === "live") stampAttendance();
     if(name === "players") return players;
     if(name === "sessions") return sessions;
     if(name === "tubes") return tubes;
@@ -5253,6 +5299,7 @@ if(n === 0){ fresh++; return; }
       partnerHistory = value.partnerHistory || {};
       opponentHistory = value.opponentHistory || {};
       currentCourtSize = value.currentCourtSize || 4;
+      cloud.replayed = replayAttendance();
     }
   }
 
@@ -5323,6 +5370,10 @@ if(n === 0){ fresh++; return; }
   // Nhận bản mới của máy chủ. Nếu máy này còn thay đổi CHƯA đẩy lên thì GỘP cả hai, không lấy đè —
   // trước đây 2 admin bấm cùng lúc là tick/tiền/lượt của 1 bên bị mất.
   function cloudAcceptRemote(name, sec){
+    // Bản tải về cũ hơn bản đang có → bỏ qua. (Quá 20 lần liên tiếp mới coi là dữ liệu máy chủ đã bị đặt lại.)
+    cloud.oldSeen = cloud.oldSeen || {};
+    if((sec.rev || 0) < (cloud.revs[name] || 0) && (cloud.oldSeen[name] = (cloud.oldSeen[name] || 0) + 1) <= 20) return false;
+    cloud.oldSeen[name] = 0;
     cloud.revs[name] = sec.rev || 0;
     var before = cloudLocalJson(name), base = cloud.synced[name];
     var listy = name === "players" || name === "sessions" || name === "tubes";
@@ -5337,7 +5388,8 @@ if(n === 0){ fresh++; return; }
     }
     cloudApply(name, sec.value);
     var after = cloudLocalJson(name);
-    cloud.synced[name] = after;
+    if(name === "live" && cloud.replayed){ cloud.synced[name] = JSON.stringify(sec.value); cloudSchedule(250); } // đã sửa lại điểm danh → gửi lên lại
+    else cloud.synced[name] = after;
     return before !== after;
   }
   function sameJson(a, b){ return JSON.stringify(a) === JSON.stringify(b); }
@@ -5378,7 +5430,10 @@ if(n === 0){ fresh++; return; }
     var att = merge3(b.attendance || {}, l.attendance || {}, r.attendance || {});
     Object.keys(att).forEach(function(id){
       var R = (r.attendance || {})[id], L = (l.attendance || {})[id], B = (b.attendance || {})[id];
-      if(R && L && !B) att[id].checkedIn = !!(R.checkedIn && L.checkedIn); // người vừa thêm: mặc định "đã check-in" của máy kia không được thắng
+      if(R && L && (R.attAt || 0) !== (L.attAt || 0)){ // điểm danh: thao tác mới hơn thắng
+        var W = (R.attAt || 0) > (L.attAt || 0) ? R : L;
+        att[id].attended = W.attended; att[id].checkedIn = W.checkedIn; att[id].attAt = W.attAt;
+      } else if(R && L && !B) att[id].checkedIn = !!(R.checkedIn && L.checkedIn); // người vừa thêm: mặc định "đã check-in" của máy kia không được thắng
       if(!R || !L || !B) return;
       // 2 máy cùng cộng lượt → cộng dồn. Thao tác sân của máy này bị nhường thì lượt đi kèm cũng bỏ.
       att[id].coef = (lc && rc) ? R.coef : Math.max(0, Math.round(((R.coef || 0) + (L.coef || 0) - (B.coef || 0)) * 10) / 10);
@@ -5408,8 +5463,9 @@ if(n === 0){ fresh++; return; }
     var changedByOthers = false;
     try{
       // 1) đẩy những phần mình vừa sửa lên máy chủ
-      for(var i = 0; i < CLOUD_SECTIONS.length; i++){
-        var name = CLOUD_SECTIONS[i];
+      var pushOrder = ["live"].concat(CLOUD_SECTIONS.filter(function(n){ return n !== "live"; })); // điểm danh gửi trước tiên
+      for(var i = 0; i < pushOrder.length; i++){
+        var name = pushOrder[i];
         var json = cloudLocalJson(name);
         if(json === cloud.synced[name]) continue;
         var r = await cloudFetch("PUT", {section: name, baseRev: cloud.revs[name] || 0, value: JSON.parse(json)});
@@ -5482,7 +5538,7 @@ if(n === 0){ fresh++; return; }
       cloud.revs[n] = sec.rev || 0;
       if(sec.rev > 0 && sec.value != null){
         cloudApply(n, sec.value);
-        cloud.synced[n] = cloudLocalJson(n);
+        cloud.synced[n] = (n === "live" && cloud.replayed) ? JSON.stringify(sec.value) : cloudLocalJson(n);
       } else {
         delete cloud.synced[n]; // trống trên máy chủ → tick đầu tiên sẽ đẩy bản trên máy này lên
       }
