@@ -49,6 +49,26 @@ export default async (req) => {
   const store = getStore({ name: "tozai-bado", consistency: "strong" });
   const url = new URL(req.url);
 
+  // Mỗi lúc chỉ 1 máy (1 tab) được đọc/ghi. POST {action:"claim"} = đăng nhập ở máy này, máy trước nhận 423 và tự đăng xuất.
+  // Muốn nhiều admin cùng dùng như trước: đặt biến môi trường ALLOW_MULTI_ADMIN = 1 trên Netlify.
+  const device = (req.headers.get("x-device") || "").slice(0, 60);
+  const tab = (req.headers.get("x-tab") || "").slice(0, 60);
+  // Bản app cũ không gửi mã máy → từ chối, để tab cũ không ghi đè dữ liệu mới.
+  if (!device) return reply({ ok: false, error: "old_version", message: "Bản app cũ, hãy tải lại trang" }, 401);
+  if (req.method === "POST") {
+    let b = {};
+    try { b = JSON.parse(await req.text()); } catch (e) { /* bỏ qua */ }
+    if (!b || b.action !== "claim") return reply({ ok: false, error: "bad_action" }, 400);
+    await store.setJSON("session", { device, tab, label: String(b.label || "").slice(0, 40), at: new Date().toISOString() });
+    return reply({ ok: true });
+  }
+  if (process.env.ALLOW_MULTI_ADMIN !== "1") {
+    const cur = await store.get("session", { type: "json" });
+    if (!cur || cur.device !== device || cur.tab !== tab) {
+      return reply({ ok: false, error: "other_device", current: cur ? { device: cur.device, label: cur.label, at: cur.at } : null }, 423);
+    }
+  }
+
   if (req.method === "GET") {
     const known = parseKnownRevs(url);
     const entries = await Promise.all(

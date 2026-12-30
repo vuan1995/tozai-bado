@@ -924,6 +924,7 @@
         <div id="cloudModalForm">
           <input type="password" id="cloudPinField" placeholder="Mã PIN admin" autocomplete="off" style="width:100%; box-sizing:border-box; padding:10px 11px; border:1.5px solid var(--border); border-radius:9px; font-size:15px; font-family:inherit;">
           <p id="cloudModalMsg" style="margin:8px 0 0; font-size:12.5px; color:var(--bad); min-height:16px;"></p>
+        <p id="cloudBuild" style="font-size:12.5px; color:var(--ink-soft); margin:8px 0; overflow-wrap:anywhere;"></p>
         </div>
         <div style="display:flex; gap:8px; margin-top:12px;">
           <button type="button" class="ghost" id="cloudCloseBtn" style="flex:1;">Đóng</button>
@@ -2183,7 +2184,32 @@
     });
   }
 
+  // Dữ liệu sân phải luôn đủ người: bỏ sân có chỗ trống (người thật trong đó về hàng chờ), bỏ mục rỗng/trùng.
+  // Trả về true nếu có gì phải sửa.
+  function courtsBroken(c){
+    if(!c) return false;
+    var size = c.size || 4, okP = function(p){ return !!(p && p.id); };
+    return !Array.isArray(c.courts) || !Array.isArray(c.sitOut) || !c.sitOut.every(okP) || c.courts.some(function(t){
+      return !t || !Array.isArray(t.sideA) || !Array.isArray(t.sideB) || t.sideA.length + t.sideB.length !== size || !t.sideA.concat(t.sideB).every(okP);
+    });
+  }
+  function healCourts(){
+    if(!courtsBroken(currentCourts)) return false;
+    var c = currentCourts, okP = function(p){ return !!(p && p.id); }, seen = {}, good = [], back = [];
+    (Array.isArray(c.courts) ? c.courts : []).forEach(function(t){
+      var ppl = t ? [].concat(t.sideA || [], t.sideB || []).filter(okP) : [];
+      if(t && !courtsBroken({courts: [t], sitOut: [], size: c.size})){ good.push(t); ppl.forEach(function(p){ seen[p.id] = 1; }); }
+      else back = back.concat(ppl);
+    });
+    var wait = back.concat((Array.isArray(c.sitOut) ? c.sitOut : []).filter(okP)).filter(function(p){ if(seen[p.id]) return false; seen[p.id] = 1; return true; });
+    manualDraft = {}; manualLock = {}; manualEdited = {}; manualStarted = {}; undoStack = []; pickSel = null;
+    if(!good.length) currentCourts = null;
+    else { c.courts = good; c.sitOut = wait; c.size = c.size || 4; }
+    return true;
+  }
   function locateSlot(id){
+    healCourts();
+    if(!currentCourts) return null;
     for(var ci = 0; ci < currentCourts.courts.length; ci++){
       var ct = currentCourts.courts[ci];
       var ai = ct.sideA.findIndex(function(p){ return p.id === id; });
@@ -2272,6 +2298,7 @@
     if(!currentCourts) return;
     var playable = isPlayablePerson({id: id});
     var loc = locateSlot(id);
+    if(!currentCourts) return;
     if(playable){
       if(!loc){
         var pl = players.find(function(x){ return x.id === id; });
@@ -2909,6 +2936,11 @@
   // lại những cặp đó (cộng thêm các cặp đã đánh xong trong partnerHistory).
   function reshuffleCurrentAssignment(){
     if(!currentCourts || currentCourts.courts.length === 0) return;
+    var needN = currentCourts ? currentCourts.courts.length * currentCourts.size : 0, haveN = availableForCourt().length;
+    if(currentCourts && haveN < needN){
+      toast("Chỉ có " + haveN + " người sẵn sàng, chưa đủ " + needN + " người cho " + currentCourts.courts.length + " sân. Mở Cài đặt chia sân để chọn ít sân hơn.");
+      return;
+    }
     pairAvoidSnapshot = lineupPairKeys(currentCourts.courts);
     var keep = undoStack.concat([{type: "shuffle", ci: -1, snap: undoSnapshot()}]);
     resetManualPlan();
@@ -4137,7 +4169,8 @@
     // đang thi đấu dở) mà vẫn có tên trong danh sách dán lần này thì giữ nguyên check-in, không
     // bị đẩy ra khỏi sân.
     ensureAttendance();
-    var newlyRegistered = 0, checkedOutCount = 0;
+    healCourts();
+    var newlyRegistered = 0, checkedOutCount = 0, toSync = [];
     players.forEach(function(p){
       var inList = !!matchedIds[p.id];
       var wasAttended = attendance[p.id].attended;
@@ -4160,8 +4193,10 @@
       // Đồng bộ ngay với sân đang chia dở — người đã check-in mới được đưa vào hàng chờ, người
       // chỉ mới đăng ký (chưa check-in) hoặc bị bỏ điểm danh sẽ không có mặt / bị thay ra khỏi
       // sân/hàng chờ ngay, không cần bấm "Chia lại".
-      try { syncPlayerWithCourts(p.id); } catch(e){ if(window.console) console.error(e); } // lỗi vẽ sân không được làm dở việc điểm danh
+      toSync.push(p.id);
     });
+    stampAttendance();
+    toSync.forEach(function(pid){ try { syncPlayerWithCourts(pid); } catch(e){ noteError(e); } });
 
     document.getElementById(ids.text).value = "";
     document.getElementById(ids.box).style.display = "none";
@@ -5219,6 +5254,13 @@ if(n === 0){ fresh++; return; }
   // (rev) riêng: players, sessions, tubes, qr, settings (tiền sân/cầu), live (điểm danh + sân đang
   // chia). Ghi 1 phần mà phiên bản trên máy chủ đã khác (admin khác vừa sửa) thì bản của máy chủ
   // thắng và máy này tự cập nhật theo. Không bật đồng bộ thì app chạy y như cũ, chỉ lưu trên máy.
+  var APP_BUILD = "30/12 · bản 2"; // hiện ở nút ☁ để biết máy đang chạy bản nào
+  function noteError(e){
+    cloud.lastError = String((e && e.message) || e).slice(0, 140);
+    if(window.console) console.error(e);
+  }
+  window.addEventListener("error", function(ev){ noteError(ev.error || ev.message); });
+  window.addEventListener("unhandledrejection", function(ev){ noteError(ev.reason); });
   var CLOUD_PIN_KEY = "bmt_cloud_pin_v1";
   var CLOUD_SECTIONS = ["players", "sessions", "tubes", "qr", "settings", "live"];
   var cloud = {on: false, pin: "", revs: {}, synced: {}, busy: false, timer: null, deferTicks: 0, state: "off"};
@@ -5299,6 +5341,7 @@ if(n === 0){ fresh++; return; }
       partnerHistory = value.partnerHistory || {};
       opponentHistory = value.opponentHistory || {};
       currentCourtSize = value.currentCourtSize || 4;
+      healCourts();
       cloud.replayed = replayAttendance();
     }
   }
@@ -5316,16 +5359,10 @@ if(n === 0){ fresh++; return; }
       if(document.getElementById("reshuffleBtn").style.display !== "none") setupOpen(true);
       document.getElementById("reshuffleBtn").style.display = "none";
     }
-    updateUndoUi();
-    updateQueueDot();
-    renderAttendance();
-    renderPlayerManage();
-    renderTubes();
-    renderQr();
-    recalc();
-    if(currentCourts) renderCourtsResult(currentCourts);
-    updateCourtsHint();
-    if(document.getElementById("view-history").classList.contains("active")) renderHistory();
+    [updateUndoUi, updateQueueDot, renderAttendance, renderPlayerManage, renderTubes, renderQr, recalc,
+      function(){ if(currentCourts) renderCourtsResult(currentCourts); }, updateCourtsHint,
+      function(){ if(document.getElementById("view-history").classList.contains("active")) renderHistory(); }
+    ].forEach(function(f){ try { f(); } catch(e){ noteError(e); } });
   }
 
   function cloudSetState(state){
@@ -5337,10 +5374,33 @@ if(n === 0){ fresh++; return; }
       state === "syncing" ? "☁ Đang đồng bộ…" : "⚠ Mất kết nối";
   }
 
+  // Mỗi lúc chỉ 1 máy (và 1 tab) được điều khiển. Máy đăng nhập sau cùng giữ quyền, máy trước tự đăng xuất.
+  function randId(){ return Math.random().toString(36).slice(2, 10) + Date.now().toString(36); }
+  function keepId(store, key){ try{ var v = store.getItem(key); if(!v){ v = randId(); store.setItem(key, v); } return v; }catch(e){ return randId(); } }
+  var DEVICE_ID = keepId(localStorage, "bmt_device_id"), TAB_ID = keepId(sessionStorage, "bmt_tab_id");
+  function deviceLabel(){
+    var u = navigator.userAgent;
+    return /iPhone/.test(u) ? "iPhone" : /iPad/.test(u) ? "iPad" : /Android/.test(u) ? "điện thoại Android" : /Mac/.test(u) ? "máy Mac" : /Windows/.test(u) ? "máy Windows" : "máy khác";
+  }
+  function cloudClaim(){ return cloudFetch("POST", {action: "claim", label: deviceLabel()}); }
+  function cloudKicked(cur){
+    cloud.on = false; clearInterval(cloud.timer); clearTimeout(cloudSchedule._t);
+    var sameDevice = !!(cur && cur.device === DEVICE_ID), at = cur && cur.at ? new Date(cur.at) : null;
+    if(!sameDevice){
+      try{ localStorage.removeItem(CLOUD_PIN_KEY); localStorage.removeItem(ATT_KEY); }catch(e){}
+      attJournal = {};
+    }
+    cloudSetState("off");
+    var m = document.getElementById("gateMsg");
+    m.style.color = "var(--bad)";
+    m.textContent = sameDevice ? "App đang mở ở một tab khác trên máy này. Bấm Đăng nhập để dùng tab này."
+      : "Đã đăng xuất vì " + ((cur && cur.label) || "máy khác") + " vừa đăng nhập" + (at ? " lúc " + at.getHours() + ":" + ("0" + at.getMinutes()).slice(-2) : "") + ". Nhập PIN nếu muốn dùng lại máy này.";
+  }
+
   function cloudFetch(method, body, query){
     return fetch("/api/sync" + (query || ""), {
       method: method,
-      headers: {"x-admin-pin": cloud.pin, "content-type": "application/json"},
+      headers: {"x-admin-pin": cloud.pin, "x-device": DEVICE_ID, "x-tab": TAB_ID, "content-type": "application/json"},
       body: body ? JSON.stringify(body) : undefined,
       cache: "no-store"
     }).then(function(res){
@@ -5475,6 +5535,8 @@ if(n === 0){ fresh++; return; }
           // admin khác vừa sửa phần này — lấy bản mới nhất của máy chủ
           await cloudWaitTouch();
           if(cloudAcceptRemote(name, r.body.current)) changedByOthers = true;
+        } else if(r.status === 423){
+          cloud.busy = false; cloudKicked(r.body && r.body.current); return;
         } else if(r.status === 401){
           cloud.on = false; clearInterval(cloud.timer); try{ localStorage.removeItem(CLOUD_PIN_KEY); }catch(e){} cloudSetState("off");
           toast("Mã PIN không còn đúng — đã ngắt đồng bộ"); cloud.busy = false; return;
@@ -5489,6 +5551,7 @@ if(n === 0){ fresh++; return; }
         cloud.deferTicks = 0;
         var query = "?r=" + CLOUD_SECTIONS.map(function(n){ return n + ":" + (cloud.revs[n] || 0); }).join(",");
         var g = await cloudFetch("GET", null, query);
+        if(g.status === 423){ cloud.busy = false; cloudKicked(g.body && g.body.current); return; }
         if(g.status !== 200 || !g.body || !g.body.ok) throw new Error("poll " + g.status);
         if(Object.keys(g.body.sections || {}).length) await cloudWaitTouch();
         Object.keys(g.body.sections || {}).forEach(function(n){
@@ -5522,7 +5585,16 @@ if(n === 0){ fresh++; return; }
   async function cloudConnect(pin, silent){
     cloud.pin = pin;
     var r;
-    try{ r = await cloudFetch("GET", null, ""); }
+    try{
+      if(!silent) await cloudClaim(); // nhập PIN = giành quyền điều khiển về máy này
+      r = await cloudFetch("GET", null, "");
+      if(r.status === 423){
+        var cur = r.body && r.body.current;
+        if(cur && cur.device !== DEVICE_ID){ cloudKicked(cur); return {ok: false, kicked: true, msg: document.getElementById("gateMsg").textContent}; }
+        await cloudClaim(); // chưa ai giữ quyền, hoặc chính máy này mở lại ở tab mới
+        r = await cloudFetch("GET", null, "");
+      }
+    }
     catch(e){ return {ok: false, msg: "Không kết nối được mạng hoặc máy chủ."}; }
     if(r.status === 401) return {ok: false, msg: "Sai mã PIN."};
     if(r.status === 503) return {ok: false, msg: "Máy chủ chưa đặt ADMIN_PIN (xem hướng dẫn cài đặt)."};
@@ -5563,12 +5635,13 @@ if(n === 0){ fresh++; return; }
   function cloudRefreshModal(){
     var on = cloud.on;
     document.getElementById("cloudModalStatus").textContent = on
-      ? "Đang bật. Mọi admin nhập cùng mã PIN trên cùng địa chỉ web này sẽ thấy và sửa chung dữ liệu (người chơi, điểm danh, sân đang chia, tiền, lịch sử). Cần có mạng."
+      ? "Đang bật. Mỗi lúc chỉ 1 máy điều khiển được. Máy khác nhập PIN thì máy này tự đăng xuất, dữ liệu vẫn giữ nguyên trên máy chủ. Cần có mạng."
       : "Nhập mã PIN admin để cùng dùng chung dữ liệu với các admin khác. Khi chưa bật, dữ liệu chỉ lưu trên máy này.";
     document.getElementById("cloudModalForm").style.display = on ? "none" : "block";
     document.getElementById("cloudConnectBtn").style.display = on ? "none" : "block";
     document.getElementById("cloudDisconnectBtn").style.display = on ? "block" : "none";
     document.getElementById("cloudModalMsg").textContent = "";
+    document.getElementById("cloudBuild").textContent = "Phiên bản: " + APP_BUILD + (cloud.lastError ? " · Lỗi gần nhất: " + cloud.lastError : "");
   }
   document.getElementById("cloudChip").addEventListener("click", function(){
     cloudRefreshModal();
@@ -5619,6 +5692,7 @@ if(n === 0){ fresh++; return; }
   document.getElementById("gateLogo").src = document.querySelector(".h-logo").src;
   async function gateLogin(){
     var pin = document.getElementById("gatePin").value.trim();
+    if(!pin){ try{ pin = localStorage.getItem(CLOUD_PIN_KEY) || ""; }catch(e){} } // tab khác cùng máy: không cần gõ lại PIN
     var msg = document.getElementById("gateMsg");
     if(!pin){ msg.textContent = "Nhập mã PIN."; return; }
     var btn = document.getElementById("gateBtn"); btn.disabled = true; msg.style.color = "var(--ink-soft)"; msg.textContent = "Đang kiểm tra…";
@@ -5641,7 +5715,7 @@ if(n === 0){ fresh++; return; }
     cloudSetState("syncing");
     function attempt(){
       cloudConnect(pin, true).then(function(res){
-        if(res.ok) return;
+        if(res.ok || res.kicked) return;
         if(/PIN/.test(res.msg) && !/ADMIN_PIN/.test(res.msg)){ try{ localStorage.removeItem(CLOUD_PIN_KEY); }catch(e){} cloudSetState("off"); toast(res.msg); return; }
         cloudSetState("offline");
         setTimeout(attempt, 10000); // mất mạng/chưa tới được máy chủ → thử lại sau 10 giây
