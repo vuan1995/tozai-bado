@@ -674,6 +674,33 @@
   .same-opts{display:flex; flex-wrap:wrap; gap:7px;}
   .same-opts button{min-height:42px; padding:7px 13px; border:1.5px solid var(--border); border-radius:11px; background:#fff; color:var(--ink); font-family:inherit; font-size:14.5px; font-weight:700; cursor:pointer;}
   .same-opts button.on{background:var(--pastel); border-color:var(--court); color:#4A1029;}
+
+  /* tab Lịch: ngày tháng năm là thứ nổi nhất */
+  .ev-tools{display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:8px;}
+  .ev-tools button{min-height:46px; padding:8px 4px; font-size:14px;}
+  .evCard{padding:0; overflow:hidden;}
+  .evDate{display:flex; align-items:center; justify-content:space-between; gap:10px; background:var(--pastel); color:#4A1029; padding:12px 14px;}
+  .evDate span{display:block; font-size:15px; font-weight:700;}
+  .evDate b{display:block; font-size:30px; font-weight:800; line-height:1.1; letter-spacing:-.3px; font-variant-numeric:tabular-nums;}
+  .evDate em{flex:0 0 auto; font-style:normal; font-size:13.5px; font-weight:800; background:#fff; color:var(--court-deep); border-radius:99px; padding:6px 12px;}
+  .evCard.evToday .evDate{background:var(--court-deep); color:#fff;}
+  .evCard.evPast{opacity:1;} .evCard.evPast .evDate{background:#EFE6E9; color:var(--ink-soft);}
+  .evBody{padding:13px 14px 14px;}
+  .evTop{display:flex; align-items:baseline; justify-content:space-between; gap:10px;}
+  .evTime{font-size:20px; font-weight:800;} .evCount{font-size:14px; color:var(--ink-soft);} .evCount b{font-size:19px; color:var(--ink);}
+  .evPlace{font-size:15px; margin-top:5px; overflow-wrap:anywhere;} .evMeta{font-size:13.5px; color:var(--ink-soft); margin-top:4px;}
+  .evState{font-size:13.5px; font-weight:700; margin-top:7px;}
+  .evX{width:28px; height:28px; line-height:28px;}
+  .evAddRow{margin:12px 0 10px; flex-wrap:nowrap;} .evAddRow input{flex:1 1 0; min-width:0; width:auto;} .evAddRow button{flex:0 0 auto; width:auto;}
+  .evBtns button{min-height:44px;}
+  .evMore{border-top:1px solid var(--border); margin-top:12px;} .evMore + .evMore{margin-top:0;}
+  .evMore summary, .evOld > summary{cursor:pointer; font-size:14.5px; font-weight:700; color:var(--court-deep); min-height:44px; display:flex; align-items:center; list-style:none;}
+  .evMore summary::-webkit-details-marker, .evOld > summary::-webkit-details-marker{display:none;}
+  .evMore summary::after, .evOld > summary::after{content:"\25BE"; margin-left:auto;}
+  .evMore[open] summary::after, .evOld[open] > summary::after{transform:rotate(180deg);}
+  .evMore:last-child{margin-bottom:-10px;} .evMore[open]:last-child{margin-bottom:0;}
+  .evMoreIn textarea{width:100%; margin:0 0 8px; font-size:16px; border:1.5px solid var(--border); border-radius:12px; padding:10px; font-family:inherit;} .evMoreIn button{width:100%;}
+  .evOld > summary{padding:0 6px; margin-bottom:8px;}
 </style>
 </head>
 <body>
@@ -699,31 +726,20 @@
   <main>
     <!-- EVENTS (lịch công khai) -->
     <section class="view" id="view-events">
-      <div class="card" id="evLinkCard">
-        <h2>🔗 Link lịch gửi cho mọi người</h2>
-        <p class="tab-hint" style="margin:0 0 10px;">Bấm "Sao chép" rồi gửi vào nhóm Zalo/LINE: gồm link xem lịch + đăng ký (không cần PIN) và link 1 chạm để theo dõi lịch CLB trong Google Calendar.</p>
-        <div class="row" style="margin-bottom:0;">
-          <input type="text" id="evLinkField" readonly style="flex:1 1 0; min-width:0; width:auto;">
-          <button type="button" class="primary" id="evCopyBtn" style="flex:0 0 auto; width:auto; padding-left:18px; padding-right:18px;">Sao chép</button>
-        </div>
-      </div>
       <div class="card" id="evNeedPin" style="display:none;">
         <h2>🔒 Cần bật đồng bộ</h2>
         <p class="tab-hint" style="margin:0 0 10px;">Để tạo lịch và xem người đăng ký, hãy bật đồng bộ bằng mã PIN admin (nút ☁ trên đầu trang).</p>
         <button type="button" class="primary" id="evNeedPinBtn">☁ Nhập mã PIN</button>
       </div>
       <div id="evAdmin" style="display:none;">
-        <div class="card" id="evSheetCard">
-          <h2>📄 Lịch sân từ Google Sheet</h2>
-          <p class="tab-hint" style="margin:0 0 10px;">Quản lý lịch sân trong Google Sheet — app tự đọc lại mỗi ~15 phút (khi có người mở trang lịch) hoặc bấm nút bên dưới. Dòng có Chú Thích <b>"Sân Tập"</b> được bỏ qua, cột <b>Account</b> không hiển thị.</p>
-          <div class="row" style="margin-bottom:8px;">
-            <input type="text" id="evSheetUrl" placeholder="Link Google Sheet" style="flex:1 1 0; min-width:0; width:auto;">
-            <button type="button" class="ghost" id="evSheetSaveBtn" style="flex:0 0 auto; width:auto;">Lưu link</button>
-          </div>
-          <button type="button" class="primary" id="evSyncBtn" style="width:100%;">🔄 Cập nhật từ Google Sheet</button>
-          <div id="evSyncStatus" class="tab-hint" style="margin:8px 0 0;"></div>
+        <div class="ev-tools">
+          <button type="button" class="ghost" id="evAddOpenBtn">➕ Thêm buổi</button>
+          <button type="button" class="ghost" id="evSyncBtn">🔄 Cập nhật</button>
+          <button type="button" class="ghost" id="evCopyBtn">🔗 Chép link</button>
         </div>
-        <div class="card">
+        <div id="evSyncStatus" class="plain-hint" style="text-align:center;"></div>
+        <input type="hidden" id="evLinkField">
+        <div class="card" id="evFormCard" style="display:none;">
           <h2 id="evFormTitle">➕ Thêm buổi chơi</h2>
           <div class="row">
             <div style="flex:1.3; min-width:0;"><label for="evDate">Ngày</label><input type="date" id="evDate"></div>
@@ -733,7 +749,7 @@
           <div style="margin-bottom:10px;"><label for="evPlace">Địa điểm</label><input type="text" id="evPlace" placeholder="VD: Nhà thi đấu Edogawa" maxlength="120" style="width:100%;"></div>
           <div class="row">
             <div style="flex:1; min-width:0;"><label for="evCourts">Số sân</label><input type="number" id="evCourts" inputmode="numeric" min="0" placeholder="2"></div>
-            <div style="flex:1; min-width:0;"><label for="evFee">Phí / người (¥)</label><input type="number" id="evFee" inputmode="numeric" min="0" placeholder="500"></div>
+            <input type="hidden" id="evFee">
             <div style="flex:1; min-width:0;"><label for="evMax">Tối đa (người)</label><input type="number" id="evMax" inputmode="numeric" min="0" placeholder="16"></div>
           </div>
           <p class="tab-hint" style="margin:-4px 0 10px;">Tối đa để trống hoặc 0 = không giới hạn. Khi đủ người, trang đăng ký tự khoá.</p>
@@ -741,11 +757,19 @@
           <div style="margin-bottom:12px;"><label for="evNote">Ghi chú (không bắt buộc)</label><input type="text" id="evNote" placeholder="VD: Mang theo nước uống" maxlength="300" style="width:100%;"></div>
           <div class="row" style="margin-bottom:0;">
             <button type="button" class="primary" id="evSaveBtn" style="flex:1;">Lưu buổi chơi</button>
-            <button type="button" class="ghost" id="evCancelEditBtn" style="display:none;">Huỷ sửa</button>
+            <button type="button" class="ghost" id="evCancelEditBtn">Đóng</button>
           </div>
         </div>
         <div id="evList"></div>
         <p class="empty" id="evEmpty" style="display:none;">Chưa có buổi chơi nào. Thêm ở trên nhé.</p>
+        <details class="card help" id="evSourceCard">
+          <summary><span>⚙️ Nguồn lịch sân</span></summary>
+          <p class="plain-hint">Link bảng lịch sân của CLB. App tự đọc lại khoảng mỗi 15 phút, hoặc bấm "Cập nhật" ở trên. Dòng ghi <b>"Sân Tập"</b> được bỏ qua.</p>
+          <div class="row" style="margin-bottom:0;">
+            <input type="text" id="evSheetUrl" placeholder="Link bảng lịch sân" style="flex:1 1 0; min-width:0; width:auto;">
+            <button type="button" class="ghost" id="evSheetSaveBtn" style="flex:0 0 auto; width:auto;">Lưu link</button>
+          </div>
+        </details>
       </div>
     </section>
 
@@ -4321,7 +4345,7 @@
     var t = new Date(sy.at); var hh = ("0" + t.getHours()).slice(-2) + ":" + ("0" + t.getMinutes()).slice(-2);
     if(sy.ok){
       el.style.color = "var(--good)";
-      el.textContent = "✓ Cập nhật lúc " + hh + " — " + sy.total + " buổi sắp tới (mới " + sy.added + ", cập nhật " + sy.updated + (sy.removed ? ", bỏ " + sy.removed : "") + (sy.gone ? ", " + sy.gone + " buổi không còn trong Sheet" : "") + (sy.skipped ? ", bỏ qua " + sy.skipped + " dòng Sân Tập" : "") + ")";
+      el.textContent = "✓ Cập nhật lúc " + hh + " — " + sy.total + " buổi sắp tới (mới " + sy.added + ", cập nhật " + sy.updated + (sy.removed ? ", bỏ " + sy.removed : "") + (sy.gone ? ", " + sy.gone + " buổi không còn trong bảng" : "") + (sy.skipped ? ", bỏ qua " + sy.skipped + " dòng Sân Tập" : "") + ")";
     } else {
       el.style.color = "var(--bad)";
       el.textContent = "⚠ Lần cập nhật " + hh + " lỗi: " + (sy.error || "không rõ");
@@ -4332,6 +4356,16 @@
     var p = d.split("-"); var dt = new Date(Date.UTC(+p[0], +p[1]-1, +p[2]));
     return EV_DOW[dt.getUTCDay()] + " " + (+p[2]) + "/" + (+p[1]);
   }
+
+  // "2027-01-11" → {dow:"Thứ 2", full:"11/01/2027", left:"Còn 11 ngày"}
+  function evDateParts(d){
+    var p = d.split("-"), dt = Date.UTC(+p[0], +p[1] - 1, +p[2]);
+    var t = todayStr().split("-"), n = Math.round((dt - Date.UTC(+t[0], +t[1] - 1, +t[2])) / 864e5);
+    return {dow: ["Chủ nhật","Thứ 2","Thứ 3","Thứ 4","Thứ 5","Thứ 6","Thứ 7"][new Date(dt).getUTCDay()], full: p[2] + "/" + p[1] + "/" + p[0],
+      left: n === 0 ? "Hôm nay" : n === 1 ? "Ngày mai" : n > 1 ? "Còn " + n + " ngày" : "Đã qua", today: n === 0};
+  }
+  var evOpen = {}; // các mục đang mở, để tự cập nhật không làm đóng lại
+  document.getElementById("evList").addEventListener("toggle", function(e){ var k = e.target.getAttribute && e.target.getAttribute("data-k"); if(k) evOpen[k] = e.target.open; }, true);
 
   function evRender(){
     var box = document.getElementById("evList");
@@ -4346,7 +4380,7 @@
     if(busyBulk) return;
     document.getElementById("evEmpty").style.display = ev.list.length ? "none" : "block";
     document.getElementById("evEmpty").textContent = "Chưa có buổi chơi nào. Thêm ở trên nhé.";
-    box.innerHTML = ev.list.map(function(e){
+    var cardOf = function(e){
       var regs = e.regs || [];
       var full = e.max > 0 && regs.length >= e.max;
       var status = e.past ? "Đã qua" : (e.closed ? "Chưa mở đăng ký (chỉ xem)" : (full ? "Đủ người" : "Đang mở đăng ký"));
@@ -4354,30 +4388,31 @@
       var names = regs.length ? regs.map(function(r, i){
         return '<span class="evName">' + (i+1) + '. ' + evEsc(r.name) + ' <button type="button" class="evX" data-act="rm" data-ev="' + evEsc(e.id) + '" data-name="' + evEsc(r.name) + '" title="Xoá">✕</button></span>';
       }).join("") : '<span style="color:var(--ink-soft); font-size:13px;">Chưa có ai đăng ký</span>';
-      return '<div class="card evCard' + (e.past ? " evPast" : "") + '">' +
-        '<div style="display:flex; justify-content:space-between; gap:8px; align-items:flex-start;">' +
-          '<div><div style="font-weight:800; font-size:17px;">' + evFmtDate(e.date) + (e.start ? " · " + evEsc(e.start) + (e.end ? "–" + evEsc(e.end) : "") : "") + '</div>' +
-          '<div style="font-size:13px; color:var(--ink-soft); margin-top:2px;">📍 ' + evEsc(e.place || "—") + (e.courts ? " · " + e.courts + " sân" : "") + (e.fee != null ? " · " + (e.fee ? "¥" + e.fee.toLocaleString("ja-JP") : "Miễn phí") : " · chưa có phí") + (e.shoes ? " · 👟" : "") + '</div>' +
-          (e.src === "sheet" ? '<div style="font-size:12px; margin-top:3px; color:var(--court-deep); font-weight:700;">📄 Từ Google Sheet' + (e.booker ? " · lấy sân: " + evEsc(e.booker) : "") + (e.sheetNote ? " · " + evEsc(e.sheetNote) : "") + (e.hidden ? ' · <span style="color:#888;">đang ẩn khỏi trang công khai</span>' : "") + (e.gone ? ' · <span style="color:var(--bad);">không còn trong Sheet</span>' : "") + '</div>' : (e.hidden ? '<div style="font-size:12px; margin-top:3px; color:#888; font-weight:700;">đang ẩn khỏi trang công khai</div>' : "")) + '</div>' +
-          '<div style="text-align:right; flex:0 0 auto;"><div style="font-weight:800; font-size:18px;">' + regs.length + (e.max > 0 ? " / " + e.max : "") + '</div><div style="font-size:12px; font-weight:700; color:' + statusColor + ';">' + status + '</div></div>' +
-        '</div>' +
-        (e.note ? '<div style="font-size:13px; color:var(--ink-soft); margin-top:6px;">📝 ' + evEsc(e.note) + '</div>' : "") +
+      var dp = evDateParts(e.date), id = evEsc(e.id);
+      var B = function(act, label, cls){ return '<button type="button" class="' + (cls || "ghost") + '" data-act="' + act + '" data-ev="' + id + '">' + label + '</button>'; };
+      var det = function(k, cls, title, body){ k = k + e.id; return '<details class="' + cls + '" data-k="' + evEsc(k) + '"' + (evOpen[k] ? " open" : "") + '><summary>' + title + '</summary>' + body + '</details>'; };
+      var meta = [e.courts ? "🏸 " + e.courts + " sân" : "", e.shoes ? "👟 Mang giày" : "", e.booker ? "🙋 Lấy sân: " + evEsc(e.booker) : ""].filter(Boolean).join(" · ");
+      var note = [e.sheetNote, e.note].filter(Boolean).join(" · ");
+      return '<div class="card evCard' + (e.past ? " evPast" : "") + (dp.today ? " evToday" : "") + '">' +
+        '<div class="evDate"><div><span>' + dp.dow + '</span><b>' + dp.full + '</b></div><em>' + dp.left + '</em></div>' +
+        '<div class="evBody">' +
+        '<div class="evTop"><div class="evTime">' + (e.start ? evEsc(e.start) + (e.end ? " – " + evEsc(e.end) : "") : "Chưa có giờ") + '</div>' +
+          '<div class="evCount"><b>' + regs.length + (e.max > 0 ? " / " + e.max : "") + '</b> người</div></div>' +
+        '<div class="evPlace">📍 ' + evEsc(e.place || "Chưa có địa điểm") + '</div>' +
+        (meta ? '<div class="evMeta">' + meta + '</div>' : "") + (note ? '<div class="evMeta">📝 ' + evEsc(note) + '</div>' : "") +
+        '<div class="evState" style="color:' + statusColor + ';">● ' + status + (e.hidden ? ' · <span style="color:var(--ink-soft);">Đang ẩn</span>' : "") + (e.gone ? ' · <span style="color:var(--bad);">Không còn trong bảng lịch sân</span>' : "") + '</div>' +
         '<div class="evNames">' + names + '</div>' +
-        '<div class="row" style="margin:10px 0 8px;"><input type="text" class="evAddName" data-ev="' + evEsc(e.id) + '" placeholder="Thêm tên người (admin)" maxlength="40" style="flex:1 1 0; min-width:0; width:auto;" value="' + evEsc(keep[e.id] || "") + '"><button type="button" class="ghost" data-act="add" data-ev="' + evEsc(e.id) + '" style="flex:0 0 auto;">Thêm</button></div>' +
-        '<details class="evBulkBox"><summary>➕ Nhập trước nhiều người</summary>' +
-          '<textarea class="evBulk" data-ev="' + evEsc(e.id) + '" rows="5" placeholder="Dán danh sách (mỗi dòng 1 tên, hoặc tin nhắn đánh số 1. 2. 3.)">' + evEsc(keepBulk[e.id] || "") + '</textarea>' +
-          '<button type="button" class="ghost" data-act="addmany" data-ev="' + evEsc(e.id) + '" style="width:100%;">Thêm tất cả vào danh sách</button>' +
-        '</details>' +
+        '<div class="row evAddRow"><input type="text" class="evAddName" data-ev="' + id + '" placeholder="Thêm tên người" maxlength="40" value="' + evEsc(keep[e.id] || "") + '">' + B("add", "Thêm") + '</div>' +
         '<div class="evBtns">' +
-          '<button type="button" class="primary" data-act="today" data-ev="' + evEsc(e.id) + '"' + (regs.length ? "" : " disabled") + '>📋 Điểm danh vào "Hôm nay"</button>' +
-          '<button type="button" class="ghost" data-act="edit" data-ev="' + evEsc(e.id) + '">Sửa</button>' +
-          '<button type="button" class="ghost" data-act="toggle" data-ev="' + evEsc(e.id) + '">' + (e.closed ? "✅ Mở đăng ký" : "Đóng đăng ký") + '</button>' +
-          '<button type="button" class="ghost" data-act="link" data-ev="' + evEsc(e.id) + '">📣 Tin nhắn + link</button>' +
-          '<button type="button" class="ghost" data-act="linkonly" data-ev="' + evEsc(e.id) + '">🔗 Chỉ link</button>' +
-          '<button type="button" class="ghost" data-act="hide" data-ev="' + evEsc(e.id) + '">' + (e.hidden ? "Hiện lại" : "Ẩn") + '</button>' +
-          '<button type="button" class="ghost danger" data-act="del" data-ev="' + evEsc(e.id) + '">Xoá</button>' +
+          '<button type="button" class="primary" data-act="today" data-ev="' + id + '"' + (regs.length ? "" : " disabled") + '>📋 Điểm danh vào "Hôm nay"</button>' +
+          (e.closed && !e.past ? B("toggle", "✅ Mở đăng ký") : "") + B("link", "📣 Tin nhắn + link") + B("edit", "✏️ Sửa") +
+        '</div>' +
+        det("b", "evMore", "➕ Nhập nhiều người một lúc", '<div class="evMoreIn"><textarea class="evBulk" data-ev="' + id + '" rows="5" placeholder="Dán danh sách (mỗi dòng 1 tên, hoặc tin nhắn đánh số 1. 2. 3.)">' + evEsc(keepBulk[e.id] || "") + '</textarea>' + B("addmany", "Thêm tất cả vào danh sách") + '</div>') +
+        det("m", "evMore", "⋯ Thao tác khác", '<div class="evBtns">' + (e.closed ? "" : B("toggle", "🔒 Đóng đăng ký")) + B("linkonly", "🔗 Chỉ chép link") + B("hide", e.hidden ? "Hiện lại" : "Ẩn buổi này") + B("del", "Xoá", "ghost danger") + '</div>') +
         '</div></div>';
-    }).join("");
+    };
+    var next = ev.list.filter(function(e){ return !e.past; }), old = ev.list.filter(function(e){ return e.past; }).reverse();
+    box.innerHTML = next.map(cardOf).join("") + (old.length ? '<details class="evOld" data-k="old"' + (evOpen.old ? " open" : "") + '><summary>🕒 Buổi đã qua (' + old.length + ')</summary>' + old.map(cardOf).join("") + '</details>' : "");
   }
 
   function evFind(id){ return ev.list.find(function(x){ return x.id === id; }); }
@@ -4391,13 +4426,13 @@
     evLockSheetFields(false);
     document.getElementById("evFormTitle").textContent = "➕ Thêm buổi chơi";
     document.getElementById("evSaveBtn").textContent = "Lưu buổi chơi";
-    document.getElementById("evCancelEditBtn").style.display = "none";
+    document.getElementById("evFormCard").style.display = "none";
     document.getElementById("evDate").value = "";
     document.getElementById("evStart").value = last.start || "";
     document.getElementById("evEnd").value = last.end || "";
     document.getElementById("evPlace").value = last.place || "";
     document.getElementById("evCourts").value = last.courts || "";
-    document.getElementById("evFee").value = last.fee || "";
+    document.getElementById("evFee").value = "";
     document.getElementById("evMax").value = last.max || "";
     document.getElementById("evShoes").checked = last.shoes !== false;
     document.getElementById("evNote").value = last.note || "";
@@ -4438,6 +4473,11 @@
     if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function(){ toast(text); });
     else { var tmp = document.createElement("textarea"); tmp.value = text; document.body.appendChild(tmp); tmp.select(); try{ document.execCommand("copy"); done(); }catch(e){ toast(text); } tmp.remove(); }
   }
+  document.getElementById("evAddOpenBtn").addEventListener("click", function(){
+    var c = document.getElementById("evFormCard"), open = c.style.display !== "none" && !ev.editing;
+    evResetForm();
+    c.style.display = open ? "none" : "block";
+  });
   document.getElementById("evCopyBtn").addEventListener("click", function(){
     var lich = document.getElementById("evLinkField").value;
     var sub = "https://calendar.google.com/calendar/r?cid=" + encodeURIComponent("webcal://" + location.host + "/lich.ics");
@@ -4445,20 +4485,20 @@
   });
   document.getElementById("evSheetSaveBtn").addEventListener("click", function(){
     var url = document.getElementById("evSheetUrl").value.trim();
-    evApi("POST", {action: "setSheet", url: url}).then(function(r){ toast(r.body.ok ? "Đã lưu link Google Sheet" : (r.body.message || "Không lưu được")); });
+    evApi("POST", {action: "setSheet", url: url}).then(function(r){ toast(r.body.ok ? "Đã lưu link bảng lịch" : (r.body.message || "Không lưu được")); });
   });
   document.getElementById("evSyncBtn").addEventListener("click", function(){
     var btn = document.getElementById("evSyncBtn");
     if(btn.disabled) return;
-    btn.disabled = true; btn.textContent = "Đang đọc Google Sheet…";
+    btn.disabled = true; btn.textContent = "Đang cập nhật…";
     var url = document.getElementById("evSheetUrl").value.trim();
     var go = url ? evApi("POST", {action: "setSheet", url: url}) : Promise.resolve({body: {ok: true}});
     go.then(function(){ return evApi("POST", {action: "syncSheet"}); }).then(function(r){
-      btn.disabled = false; btn.textContent = "🔄 Cập nhật từ Google Sheet";
+      btn.disabled = false; btn.textContent = "🔄 Cập nhật";
       if(r.body.sync) evSyncStatus(r.body.sync);
-      toast(r.body.ok ? "Đã cập nhật lịch từ Google Sheet" : (r.body.message || "Không đọc được Google Sheet"));
+      toast(r.body.ok ? "Đã cập nhật lịch sân" : (r.body.message || "Không đọc được bảng lịch"));
       evLoad();
-    }).catch(function(){ btn.disabled = false; btn.textContent = "🔄 Cập nhật từ Google Sheet"; toast("Mất kết nối, thử lại nhé"); });
+    }).catch(function(){ btn.disabled = false; btn.textContent = "🔄 Cập nhật"; toast("Mất kết nối, thử lại nhé"); });
   });
   document.getElementById("evNeedPinBtn").addEventListener("click", function(){ document.getElementById("cloudChip").click(); });
 
@@ -4506,7 +4546,7 @@
       ev.editing = id;
       document.getElementById("evFormTitle").textContent = "✏️ Sửa buổi chơi";
       document.getElementById("evSaveBtn").textContent = "Cập nhật";
-      document.getElementById("evCancelEditBtn").style.display = "block";
+      document.getElementById("evFormCard").style.display = "block";
       document.getElementById("evDate").value = item.date;
       document.getElementById("evStart").value = item.start || "";
       document.getElementById("evEnd").value = item.end || "";
@@ -4517,7 +4557,7 @@
       document.getElementById("evShoes").checked = item.shoes !== false;
       document.getElementById("evNote").value = item.note || "";
       evLockSheetFields(item.src === "sheet");
-      if(item.src === "sheet") toast("Ngày/giờ/địa điểm lấy từ Google Sheet — sửa trong Sheet");
+      if(item.src === "sheet") toast("Ngày, giờ, địa điểm lấy từ bảng lịch sân, hãy sửa ở bảng đó");
       document.getElementById("evFormTitle").scrollIntoView({behavior: "smooth", block: "center"});
       return;
     }
@@ -4525,13 +4565,12 @@
       var url = location.origin + "/lich?buoi=" + encodeURIComponent(id);
       var msg = url, doneMsg = "Đã sao chép link riêng của buổi này";
       if(act === "link"){
-        var when = evFmtDate(item.date) + (item.start ? " · " + item.start + (item.end ? "–" + item.end : "") : "");
+        var when = evFmtDate(item.date) + "/" + item.date.slice(0, 4) + (item.start ? " · " + item.start + (item.end ? "–" + item.end : "") : "");
         var open = !item.closed && !item.past;
         msg = "🏸 TOZAI BADO — " + (open ? "MỞ ĐĂNG KÝ" : "LỊCH CHƠI") + " 🏸\n\n" +
           "🗓 Buổi: " + when + "\n" +
           (item.place ? "📍 Sân: " + item.place + "\n" : "") +
           (item.courts ? "🏸 Số sân: " + item.courts + "\n" : "") +
-          (item.fee != null ? "💴 Phí: " + (item.fee ? "¥" + item.fee.toLocaleString("ja-JP") + "/người" : "miễn phí") + "\n" : "") +
           (item.max > 0 ? "👥 Tối đa: " + item.max + " người (đủ là hệ thống tự khoá)\n" : "") +
           (item.shoes ? "👟 Nhớ mang giày cầu lông vào sân\n" : "") +
           (item.sheetNote || item.note ? "📝 " + [item.sheetNote, item.note].filter(Boolean).join(" · ") + "\n" : "") +
@@ -5308,7 +5347,7 @@ if(n === 0){ fresh++; return; }
   // (rev) riêng: players, sessions, tubes, qr, settings (tiền sân/cầu), live (điểm danh + sân đang
   // chia). Ghi 1 phần mà phiên bản trên máy chủ đã khác (admin khác vừa sửa) thì bản của máy chủ
   // thắng và máy này tự cập nhật theo. Không bật đồng bộ thì app chạy y như cũ, chỉ lưu trên máy.
-  var APP_BUILD = "30/12 · bản 3"; // hiện ở nút ☁ để biết máy đang chạy bản nào
+  var APP_BUILD = "31/12 · bản 4"; // hiện ở nút ☁ để biết máy đang chạy bản nào
   function noteError(e){
     cloud.lastError = String((e && e.message) || e).slice(0, 140);
     if(window.console) console.error(e);

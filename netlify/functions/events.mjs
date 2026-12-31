@@ -291,7 +291,7 @@ export function buildIcs(events, origin, now = new Date()) {
     const link = origin + "/lich?buoi=" + e.id;
     const desc = [
       e.closed ? "Buổi này chưa mở đăng ký." : "Đăng ký tại: " + link,
-      e.courts ? "Số sân: " + e.courts : "", e.fee != null ? "Phí: " + (e.fee ? "¥" + e.fee + "/người" : "miễn phí") : "",
+      e.courts ? "Số sân: " + e.courts : "",
       e.max > 0 ? "Tối đa " + e.max + " người" : "", e.shoes ? "Nhớ mang giày cầu lông vào sân" : "",
       e.sheetNote || "", e.note || "", e.mapUrl ? "Bản đồ: " + e.mapUrl : "",
     ].filter(Boolean).join("\n");

@@ -60,7 +60,7 @@
   .bar i{ display:block; height:100%; background:linear-gradient(90deg,#FF9CC2,#C4527B); border-radius:99px; transition:width .5s; }
   .bar i.full{ background:linear-gradient(90deg,#f08a96,#C62F3F); }
   .names{ list-style:none; margin:0; padding:8px 14px 4px; display:grid; grid-template-columns:1fr 1fr; gap:6px 10px; }
-  @media(max-width:360px){ .names{ grid-template-columns:1fr; } }
+  @media(max-width:329px){ .names{ grid-template-columns:1fr; } }
   .names li{ display:flex; align-items:center; gap:7px; font-size:15px; padding:5px 8px; border-radius:10px; background:#fafafa; min-width:0; }
   .names li .late{ font-size:12px; color:var(--soft); font-weight:600; white-space:nowrap; }
   .names li.mine{ background:var(--pink-100); font-weight:700; }
@@ -93,6 +93,26 @@
   header *{text-shadow:none;}
   .date, .reg button.go{color:#4A1029;}
   .reg button.go{background:#F4ADC4;}
+
+  /* gọn hơn, ngày tháng năm nổi nhất */
+  header{padding:14px 16px 16px; border-radius:0;}
+  .logo{width:52px; height:52px; padding:3px; animation:none;}
+  header h1{margin:4px 0 0; font-size:20px;} .slogan{display:none;}
+  .hello{border:none; background:none; padding:0 2px; margin-bottom:10px; font-size:15px;}
+  details.rules{padding:11px 14px;} details.rules summary{cursor:pointer; font-weight:700; list-style:none;} details.rules summary::-webkit-details-marker{display:none;}
+  details.rules ol{margin-top:10px;}
+  .dhead{display:flex; align-items:center; justify-content:space-between; gap:10px; background:#F9C6D6; color:#4A1029; padding:13px 16px;}
+  .dhead span{display:block; font-size:16px; font-weight:700;}
+  .dhead b{display:block; font-size:33px; font-weight:800; line-height:1.1; letter-spacing:-.4px; font-variant-numeric:tabular-nums;}
+  .dhead em{flex:0 0 auto; font-style:normal; font-size:14px; font-weight:800; background:#fff; color:var(--pink-deep); border-radius:99px; padding:6px 13px;}
+  .card.today .dhead{background:var(--pink-deep); color:#fff;}
+  .card .info{padding:14px 16px 0;} .time{font-size:22px;} .place{font-size:15.5px; color:var(--ink); margin-top:4px;}
+  a.map{padding:7px 13px; margin-top:8px; font-size:14px;}
+  .chip{font-size:14px;}
+  .names li{font-size:15.5px; min-height:40px;} .names li button{min-height:32px; padding:4px 10px; font-size:13px;}
+  .subscribe{margin:18px 0;}
+  @media(max-width:400px){ .dhead{padding:12px 14px;} .dhead b{font-size:29px;} .dhead em{font-size:13px; padding:6px 11px;} }
+  .names{gap:6px;} .names li{padding:5px 7px;} .names li.mine{grid-column:1 / -1;}
 </style>
 </head>
 <body>
@@ -103,18 +123,18 @@
   <div class="slogan">✨ Đam Mê Tiến Bộ</div>
 </header>
 <main>
-  <div class="hello">👋 Chọn buổi chơi, <b>nhập tên rồi bấm Đăng ký</b>. Đăng ký nhầm hoặc không đi được? Bấm <b>Huỷ</b> cạnh tên của bạn (dùng đúng điện thoại đã đăng ký) để nhường chỗ cho người khác — <b>huỷ trước buổi chơi ít nhất 1 ngày</b>.</div>
-  <div class="rules">
-    <b>📌 Quy định</b>
+  <div class="hello">Nhập tên rồi bấm <b>Đăng ký</b>. Không đi được thì bấm <b>Huỷ</b> cạnh tên mình, <b>trước buổi chơi ít nhất 1 ngày</b>.</div>
+  <details class="rules">
+    <summary>📌 Quy định: không chia sẻ link ra ngoài nhóm, huỷ trước 1 ngày. <u>Xem đủ</u></summary>
     <ol>
       <li>Link này dành riêng cho thành viên nhóm — <b>không chia sẻ link ra ngoài nhóm</b>.</li>
       <li><b>Không đăng ký giúp người ngoài nhóm.</b> Muốn dẫn người quen, hãy hỏi Admin trước và chờ Admin đồng ý.</li>
       <li>Muốn huỷ phải <b>huỷ trước buổi chơi ít nhất 1 ngày</b>. Sau thời hạn đó, vui lòng <b>liên hệ Admin (An, Dũng, Lợi, Sang, Hạ)</b>.</li>
       <li>Nhớ <b>mang giày cầu lông</b> vào sân.</li>
     </ol>
-  </div>
-  <div class="subscribe">📆 <a id="subLink" href="#">Theo dõi toàn bộ lịch CLB trong Google Calendar</a><br><span style="color:var(--soft); font-size:12px;">Đăng ký một lần, buổi chơi mới tự hiện trong lịch của bạn</span></div>
+  </details>
   <div id="list"><div class="state"><div class="em">🏸</div>Đang tải lịch…</div></div>
+  <div class="subscribe">📆 <a id="subLink" href="#">Theo dõi toàn bộ lịch CLB trong Google Calendar</a><br><span style="color:var(--soft); font-size:12px;">Đăng ký một lần, buổi chơi mới tự hiện trong lịch của bạn</span></div>
   <footer>Tự cập nhật mỗi ít giây · Tozai Bado · <a href="/?admin" style="color:inherit;">🔐 Admin</a></footer>
 </main>
 <div class="toast" id="toast"></div>
@@ -156,7 +176,6 @@
     var time = ev.start ? (ev.start + (ev.end ? " – " + ev.end : "")) : "Chưa có giờ";
     var chips = "";
     if(ev.courts) chips += '<span class="chip">🏸 ' + ev.courts + ' sân</span>';
-    if(ev.fee != null) chips += '<span class="chip">💴 ' + (ev.fee ? "¥" + ev.fee.toLocaleString("ja-JP") + " / người" : "Miễn phí") + '</span>';
     if(ev.shoes) chips += '<span class="chip shoes">👟 Phải mang giày vào sân</span>';
     var left = ev.max > 0 ? ev.max - ev.count : null;
     var meter;
@@ -181,7 +200,10 @@
     else action = '<div class="reg"><form data-reg="' + esc(ev.id) + '" autocomplete="off"><input type="text" name="name" maxlength="40" placeholder="Tên của bạn" value="' + esc(lastName) + '" aria-label="Tên của bạn"><input class="hp" type="text" name="website" tabindex="-1" autocomplete="off"><button class="go" type="submit"' + (busy[ev.id] ? " disabled" : "") + '>Đăng ký</button></form><div class="msg" id="msg-' + esc(ev.id) + '"></div></div>';
     var mineHere = (mine[ev.id] || []).length > 0;
     var cal = '<div class="calrow"><div class="cl' + (mineHere ? " mine" : "") + '">' + (mineHere ? "🎉 Bạn đã đăng ký — thêm vào lịch để không quên:" : "📅 Thêm buổi này vào lịch của bạn:") + '</div><div class="calbtns"><a class="calbtn g" target="_blank" rel="noopener" href="' + esc(gcalUrl(ev)) + '">📅 Google Calendar</a><button type="button" class="calbtn" data-ics="' + esc(ev.id) + '">⬇️ Apple / Outlook</button></div></div>';
-    return '<section class="card"><div class="top"><div class="date"><div class="dw">' + DOW[d.getUTCDay()] + '</div><div class="dd">' + p[2].replace(/^0/,"") + '</div><div class="dm">Th' + p[1].replace(/^0/,"") + '</div></div><div class="info"><div class="time">' + esc(time) + (isToday ? '<span class="tag-today">HÔM NAY</span>' : "") + '</div><div class="place">📍 ' + esc(ev.place || "Chưa có địa điểm") + '</div>' + (ev.mapUrl ? '<a class="map" href="' + esc(ev.mapUrl) + '" target="_blank" rel="noopener">🗺️ Xem bản đồ / chỉ đường</a>' : "") +'</div></div><div class="chips">' + chips + '</div>' + (ev.booker ? '<div class="note">🙋 Người lấy sân: <b>' + esc(ev.booker) + '</b></div>' : "") + ((ev.note || ev.sheetNote) ? '<div class="note">📝 ' + esc([ev.sheetNote, ev.note].filter(Boolean).join(" · ")) + '</div>' : "") + meter + names + action + cal + '</section>';
+    var t = (state.today || ev.date).split("-"), n = Math.round((d.getTime() - Date.UTC(+t[0], +t[1]-1, +t[2])) / 864e5);
+    var when = n === 0 ? "Hôm nay" : n === 1 ? "Ngày mai" : "Còn " + n + " ngày";
+    return '<section class="card' + (isToday ? " today" : "") + '"><div class="dhead"><div><span>' + DOW[d.getUTCDay()] + '</span><b>' + p[2] + '/' + p[1] + '/' + p[0] + '</b></div><em>' + when + '</em></div>' +
+      '<div class="info"><div class="time">' + esc(time) + '</div><div class="place">📍 ' + esc(ev.place || "Chưa có địa điểm") + '</div>' + (ev.mapUrl ? '<a class="map" href="' + esc(ev.mapUrl) + '" target="_blank" rel="noopener">🗺️ Chỉ đường</a>' : "") + '</div>' + (chips ? '<div class="chips">' + chips + '</div>' : "") + (ev.booker ? '<div class="note">🙋 Người lấy sân: <b>' + esc(ev.booker) + '</b></div>' : "") + ((ev.note || ev.sheetNote) ? '<div class="note">📝 ' + esc([ev.sheetNote, ev.note].filter(Boolean).join(" · ")) + '</div>' : "") + meter + names + action + cal + '</section>';
   }
 
   // ---------- Thêm vào lịch ----------
@@ -199,7 +221,7 @@
   function calDesc(ev){
     var link = location.origin + "/lich?buoi=" + ev.id;
     return [ev.closed ? "Buổi này chưa mở đăng ký." : "Đăng ký / xem danh sách: " + link,
-      ev.courts ? "Số sân: " + ev.courts : "", ev.fee != null ? "Phí: " + (ev.fee ? "¥" + ev.fee + "/người" : "miễn phí") : "",
+      ev.courts ? "Số sân: " + ev.courts : "",
       ev.max > 0 ? "Tối đa " + ev.max + " người" : "", ev.shoes ? "Nhớ mang giày cầu lông vào sân" : "",
       ev.sheetNote || "", ev.note || "", ev.mapUrl ? "Bản đồ: " + ev.mapUrl : ""].filter(Boolean).join("\n");
   }
